@@ -43,11 +43,15 @@ class DevilsAdvocate:
     async def _ai_review(
         llm: LLMClient, brief: EventBrief, plan: Plan, findings: list[Issue], usage: Usage
     ) -> list[Issue]:
-        user = "\n".join([
-            block("brief", brief.model_dump(mode="json")),
-            block("plan", plan.model_dump(mode="json", exclude={"tasks"})),
-            block("code_findings", [i.message for i in findings] or ["all twelve checks passed"]),
-        ])
+        user = "\n".join(
+            [
+                block("brief", brief.model_dump(mode="json")),
+                block("plan", plan.model_dump(mode="json", exclude={"tasks"})),
+                block(
+                    "code_findings", [i.message for i in findings] or ["all twelve checks passed"]
+                ),
+            ]
+        )
         try:
             result = await llm.generate(load_prompt("devils_advocate"), user, ReviewDraft)
         except AIUnavailableError:
@@ -56,7 +60,12 @@ class DevilsAdvocate:
         usage.add(result.tokens)
         packages = {p.value for p in Package}
         return [
-            Issue(rule_id=AI_RULE, package=Package(i.package), message=i.message[:MAX_MESSAGE], source="ai")
+            Issue(
+                rule_id=AI_RULE,
+                package=Package(i.package),
+                message=i.message[:MAX_MESSAGE],
+                source="ai",
+            )
             for i in result.data.issues
             if i.blocking and i.package in packages and i.message.strip()
         ][:MAX_AI_ISSUES]

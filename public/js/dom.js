@@ -15,18 +15,22 @@
  */
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === undefined || value === false) continue;
-    if (key.startsWith('on') && typeof value === 'function') {
-      el.addEventListener(key.slice(2).toLowerCase(), value);
-    } else if (key === 'class') {
-      el.className = String(value);
-    } else {
-      el.setAttribute(key, value === true ? '' : String(value));
-    }
-  }
+  for (const [key, value] of Object.entries(attrs)) setAttr(el, key, value);
   append(el, children.flat());
   return el;
+}
+
+/**
+ * Set one attribute or listener; undefined and false mean "leave it off".
+ * @param {HTMLElement} el
+ * @param {string} key
+ * @param {Attrs[string]} value
+ */
+function setAttr(el, key, value) {
+  if (value === undefined || value === false) return;
+  if (typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
+  else if (key === 'class') el.className = String(value);
+  else el.setAttribute(key, value === true ? '' : String(value));
 }
 
 /**

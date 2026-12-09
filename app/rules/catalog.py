@@ -32,7 +32,9 @@ class EventProfile:
     catering_lead_days: int
 
 
-def _profile(label: str, plate: int, split: dict[str, float], venue: int, food: int) -> EventProfile:
+def _profile(
+    label: str, plate: int, split: dict[str, float], venue: int, food: int
+) -> EventProfile:
     return EventProfile(label, plate, MappingProxyType(split), venue, food)
 
 
@@ -41,48 +43,55 @@ PROFILES: Final = MappingProxyType(
         EventType.WEDDING: _profile(
             "Wedding",
             600,
-            {VENUE: 0.25, CATERING: 0.35, "Decor": 0.12, "Photography": 0.10,
-             "Attire": 0.11, CONTINGENCY: 0.07},
+            {
+                VENUE: 0.25,
+                CATERING: 0.35,
+                "Decor": 0.12,
+                "Photography": 0.10,
+                "Attire": 0.11,
+                CONTINGENCY: 0.07,
+            },
             60,
             30,
         ),
         EventType.BIRTHDAY: _profile(
             "Birthday",
             350,
-            {VENUE: 0.25, CATERING: 0.45, "Decor": 0.13, "Cake and gifts": 0.10,
-             CONTINGENCY: 0.07},
+            {VENUE: 0.25, CATERING: 0.45, "Decor": 0.13, "Cake and gifts": 0.10, CONTINGENCY: 0.07},
             14,
             7,
         ),
         EventType.CORPORATE_OFFSITE: _profile(
             "Corporate offsite",
             800,
-            {VENUE: 0.30, CATERING: 0.30, "Travel": 0.20, "Activities": 0.13,
-             CONTINGENCY: 0.07},
+            {VENUE: 0.30, CATERING: 0.30, "Travel": 0.20, "Activities": 0.13, CONTINGENCY: 0.07},
             30,
             14,
         ),
         EventType.CONFERENCE: _profile(
             "Conference",
             500,
-            {VENUE: 0.30, CATERING: 0.30, "AV and tech": 0.18, "Speakers": 0.15,
-             CONTINGENCY: 0.07},
+            {VENUE: 0.30, CATERING: 0.30, "AV and tech": 0.18, "Speakers": 0.15, CONTINGENCY: 0.07},
             45,
             14,
         ),
         EventType.COLLEGE_FEST: _profile(
             "College fest",
             150,
-            {VENUE: 0.15, CATERING: 0.30, "Stage and sound": 0.30, "Marketing": 0.18,
-             CONTINGENCY: 0.07},
+            {
+                VENUE: 0.15,
+                CATERING: 0.30,
+                "Stage and sound": 0.30,
+                "Marketing": 0.18,
+                CONTINGENCY: 0.07,
+            },
             21,
             7,
         ),
         EventType.OTHER: _profile(
             "Event",
             350,
-            {VENUE: 0.30, CATERING: 0.40, "Decor": 0.13, "Logistics": 0.10,
-             CONTINGENCY: 0.07},
+            {VENUE: 0.30, CATERING: 0.40, "Decor": 0.13, "Logistics": 0.10, CONTINGENCY: 0.07},
             21,
             7,
         ),

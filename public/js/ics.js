@@ -4,7 +4,7 @@
 /** @typedef {import('./api.js').Plan} Plan @typedef {import('./api.js').Brief} Brief */
 
 /** @param {string} text */
-const esc = (text) => text.replace(/[\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+const esc = (text) => text.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
 
 /** @param {string} iso */
 const ymd = (iso) => iso.replaceAll('-', '');

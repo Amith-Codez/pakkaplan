@@ -68,7 +68,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         """Apply the checks, then the headers."""
         size = request.headers.get("content-length", "0")
         if not size.isdigit() or int(size) > MAX_BODY_BYTES:
-            response: Response = error(413, "payload_too_large", "Request body is larger than 32 KB.")
+            response: Response = error(
+                413, "payload_too_large", "Request body is larger than 32 KB."
+            )
         elif not self.limiter.allow(_client(request), request.url.path):
             response = error(429, "rate_limited", "Too many requests. Wait a minute and try again.")
         else:

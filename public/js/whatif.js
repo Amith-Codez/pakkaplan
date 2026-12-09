@@ -38,12 +38,17 @@ async function run(s, ev, out, get) {
   button.parentElement?.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === button)));
   try {
     const r = await api.stress(state.brief, state.plan, s.id);
-    const breaks = r.issues.map((i) => `${ruleLabel(i.rule_id)}: ${i.message}`);
-    render(out, h('div', { class: 'notice', 'data-tone': breaks.length ? 'bad' : 'ok' },
-      h('strong', {}, breaks.length ? `${s.label}: ${breaks.length} ${breaks.length === 1 ? 'check breaks' : 'checks break'}.` : `${s.label}: your plan still holds. Pakka.`),
-      breaks.length ? h('ul', {}, breaks.map((b) => h('li', {}, b))) : null));
-    announce(breaks.length ? `${breaks.length} checks break.` : 'The plan still holds.');
+    report(out, s.label, r.issues.map((i) => `${ruleLabel(i.rule_id)}: ${i.message}`));
   } catch (err) {
     render(out, h('p', { class: 'form-error' }, err instanceof Error ? err.message : 'Stress test failed.'));
   }
+}
+
+/** @param {HTMLElement} out @param {string} label @param {string[]} breaks */
+function report(out, label, breaks) {
+  const n = breaks.length;
+  const head = n ? `${label}: ${n} ${n === 1 ? 'check breaks' : 'checks break'}.` : `${label}: your plan still holds. Pakka.`;
+  render(out, h('div', { class: 'notice', 'data-tone': n ? 'bad' : 'ok' },
+    h('strong', {}, head), n ? h('ul', {}, breaks.map((b) => h('li', {}, b))) : null));
+  announce(n ? `${n} checks break. ${breaks.join('. ')}` : 'The plan still holds.');
 }

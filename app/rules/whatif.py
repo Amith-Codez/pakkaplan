@@ -40,13 +40,18 @@ def counter_offer(brief: EventBrief) -> CounterOffer | None:
         f"Raise the budget to {format_inr(need)}, invite up to {max_guests} guests, "
         f"or serve snacks instead of a meal for up to {snacks} guests."
     )
-    return CounterOffer(min_budget_inr=need, max_guests=max_guests, snacks_guests=snacks, message=message)
+    return CounterOffer(
+        min_budget_inr=need, max_guests=max_guests, snacks_guests=snacks, message=message
+    )
 
 
 def _late_caterer(brief: EventBrief, plan: Plan) -> Plan:
     food = {t.id for t in plan.tasks if t.topic == Topic.CATERING}
     rebook = brief.event_date - timedelta(days=1)
-    marks = tuple(m.model_copy(update={"due_date": rebook}) if m.task_id in food else m for m in plan.milestones)
+    marks = tuple(
+        m.model_copy(update={"due_date": rebook}) if m.task_id in food else m
+        for m in plan.milestones
+    )
     return plan.model_copy(update={"milestones": marks})
 
 
@@ -59,12 +64,18 @@ def _run_over(plan: Plan) -> Plan:
     return plan.model_copy(update={"run_sheet": sheet})
 
 
-def apply_stress(brief: EventBrief, plan: Plan, stress: Stress, today: date) -> tuple[EventBrief, Plan]:
+def apply_stress(
+    brief: EventBrief, plan: Plan, stress: Stress, today: date
+) -> tuple[EventBrief, Plan]:
     """Return the brief and plan as they would be under one stress scenario."""
     if stress == Stress.GUESTS_UP:
-        return brief.model_copy(update={"guests": min(MAX_GUESTS, math.ceil(brief.guests * 1.2))}), plan
+        return brief.model_copy(
+            update={"guests": min(MAX_GUESTS, math.ceil(brief.guests * 1.2))}
+        ), plan
     if stress == Stress.BUDGET_DOWN:
-        return brief.model_copy(update={"budget_inr": max(1_000, min(MAX_BUDGET_INR, brief.budget_inr * 9 // 10))}), plan
+        return brief.model_copy(
+            update={"budget_inr": max(1_000, min(MAX_BUDGET_INR, brief.budget_inr * 9 // 10))}
+        ), plan
     if stress == Stress.CATERER_CANCELS:
         return brief, _late_caterer(brief, plan)
     if stress == Stress.RUNS_OVER:

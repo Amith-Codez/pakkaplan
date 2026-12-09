@@ -13,20 +13,36 @@ import { ruleLabel } from './rules.js';
  */
 export function drawVerdict(root, s, onOffer) {
   if (!s.feasible && s.counter) return drawImpossible(root, s, onOffer);
+  render(root, stampFor(s), s.approved ? passBody(s) : failBody(s));
+}
+
+/** @param {State} s */
+function stampFor(s) {
   const ok = s.approved;
-  const stamp = h('div', { class: 'stamp', 'data-tone': ok ? 'ok' : 'bad', 'aria-hidden': 'true' },
-    h('span', {}, ok ? 'PAKKA' : 'NOT YET', h('small', {}, ok ? `${s.passed.length}/12 CHECKS` : `${12 - s.passed.length} FAILING`)));
-  const title = ok
-    ? (s.edited ? 'Your edits still hold. Pakka.' : 'Your plan is pakka.')
-    : `${plural(12 - s.passed.length, 'check')} failing after your edits`;
-  const body = ok
-    ? `Devil's Advocate checked every rupee, date and task against 12 rules${s.rounds > 1 ? ` and sent work back ${s.rounds - 1} ${s.rounds === 2 ? 'time' : 'times'}` : ''}.`
-    : 'Fix the amounts below, or press Rebalance and code will fix it for you.';
-  render(root, stamp, h('div', {},
-    h('h2', { id: 'verdict-title' }, title),
-    h('p', { class: 'muted' }, body),
-    ok ? null : h('ul', { class: 'issues' }, s.issues.map((i) => h('li', {}, `${ruleLabel(i.rule_id)}: ${i.message}`))),
-    stats(s)));
+  const label = ok ? `${s.passed.length}/12 CHECKS` : `${12 - s.passed.length} FAILING`;
+  return h('div', { class: 'stamp', 'data-tone': ok ? 'ok' : 'bad', 'aria-hidden': 'true' },
+    h('span', {}, ok ? 'PAKKA' : 'NOT YET', h('small', {}, label)));
+}
+
+/** @param {State} s */
+const passBody = (s) => h('div', {},
+  h('h2', { id: 'verdict-title' }, okTitle(s)), h('p', { class: 'muted' }, okBody(s)), stats(s));
+
+/** @param {State} s */
+const failBody = (s) => h('div', {},
+  h('h2', { id: 'verdict-title' }, `${plural(12 - s.passed.length, 'check')} failing after your edits`),
+  h('p', { class: 'muted' }, 'Fix the amounts below, or press Rebalance and code will fix it for you.'),
+  h('ul', { class: 'issues' }, s.issues.map((i) => h('li', {}, `${ruleLabel(i.rule_id)}: ${i.message}`))),
+  stats(s));
+
+/** @param {State} s */
+const okTitle = (s) => (s.edited ? 'Your edits still hold. Pakka.' : 'Your plan is pakka.');
+
+/** @param {State} s */
+function okBody(s) {
+  const backs = s.rounds - 1;
+  const sent = backs > 0 ? ` and sent work back ${backs === 1 ? 'once' : `${backs} times`}` : '';
+  return `Devil's Advocate checked every rupee, date and task against 12 rules${sent}.`;
 }
 
 /** @param {State} s */

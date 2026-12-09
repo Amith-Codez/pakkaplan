@@ -34,8 +34,12 @@ class Mastermind:
         return template_tasks(brief, today)
 
     @staticmethod
-    async def _ask(llm: LLMClient, brief: EventBrief, today: date, usage: Usage) -> tuple[Task, ...]:
-        user = block("brief", {**brief.model_dump(mode="json"), "today_in_india": today.isoformat()})
+    async def _ask(
+        llm: LLMClient, brief: EventBrief, today: date, usage: Usage
+    ) -> tuple[Task, ...]:
+        user = block(
+            "brief", {**brief.model_dump(mode="json"), "today_in_india": today.isoformat()}
+        )
         result = await llm.generate(load_prompt("mastermind"), user, MastermindDraft)
         usage.add(result.tokens)
         rows = [t.model_dump() for t in result.data.tasks]

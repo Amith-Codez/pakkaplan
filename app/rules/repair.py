@@ -34,18 +34,10 @@ def rebalance_budget(brief: EventBrief, plan: Plan) -> tuple[BudgetLine, ...]:
     current = {b.category: b for b in plan.budget if b.amount_inr > 0}
     for cat in prof.split:
         if not any(c.casefold() == cat.casefold() for c in current):
-            current[cat] = BudgetLine(task_id=owner, category=cat, amount_inr=0, why="Added: required for this event.")
-    reserve = round(brief.budget_inr * CONTINGENCY_TARGET)
-    food_key = next(c for c in current if c.casefold() == CATERING.casefold())
-    food = min(max(current[food_key].amount_inr, brief.guests * prof.plate_min_inr), brief.budget_inr - reserve)
-    others = [c for c in current if c.casefold() not in {CATERING.casefold(), CONTINGENCY.casefold()}]
-    weights = {c: float(current[c].amount_inr or prof.split.get(c, 0.1) * brief.budget_inr) for c in others}
-    shares = split_exact(brief.budget_inr - reserve - food, weights) if others else {}
-    computed = {**shares, food_key: food, CONTINGENCY: reserve}
-    order = [c for c in current if c in computed] + [c for c in computed if c not in current]
-    amounts = {c: computed[c] for c in order}
-    if not others:
-        amounts[food_key] = brief.budget_inr - reserve
+            current[cat] = BudgetLine(
+                task_id=owner, category=cat, amount_inr=0, why="Added: required for this event."
+            )
+    amounts = _amounts(brief, current)
     known = {t.id for t in plan.tasks}
     lines = [
         BudgetLine(
@@ -57,6 +49,29 @@ def rebalance_budget(brief: EventBrief, plan: Plan) -> tuple[BudgetLine, ...]:
         for c in amounts
     ]
     return _cover_budget_tasks(plan, lines)
+
+
+def _amounts(brief: EventBrief, current: dict[str, BudgetLine]) -> dict[str, int]:
+    """New whole-rupee amounts: 7% reserve, every guest fed, the rest in the user's proportions.
+
+    Every line gets at least one rupee, so a budget cut never silently zeroes a category.
+    """
+    prof = profile_for(brief.event_type)
+    reserve = round(brief.budget_inr * CONTINGENCY_TARGET)
+    spend = brief.budget_inr - reserve
+    food_key = next(c for c in current if c.casefold() == CATERING.casefold())
+    skip = {CATERING.casefold(), CONTINGENCY.casefold()}
+    others = [c for c in current if c.casefold() not in skip]
+    now = sum(current[c].amount_inr for c in (*others, food_key)) or 1
+    proportional = round(current[food_key].amount_inr / now * spend)
+    food = min(max(proportional, brief.guests * prof.plate_min_inr), spend - len(others))
+    weights = {
+        c: float(current[c].amount_inr or prof.split.get(c, 0.1) * brief.budget_inr) for c in others
+    }
+    shares = {c: v + 1 for c, v in split_exact(spend - food - len(others), weights).items()}
+    computed = {**shares, food_key: food, CONTINGENCY: reserve}
+    order = [c for c in current if c in computed] + [c for c in computed if c not in current]
+    return {c: computed[c] for c in order}
 
 
 def _cover_budget_tasks(plan: Plan, lines: list[BudgetLine]) -> tuple[BudgetLine, ...]:
@@ -87,7 +102,9 @@ def repair_run_sheet(slots: tuple[Slot, ...]) -> tuple[Slot, ...]:
     fixed: list[Slot] = []
     for slot, length in zip(ordered, durations, strict=True):
         end = min(start + length, DAY_END)
-        fixed.append(slot.model_copy(update={"start": hhmm(start), "end": hhmm(max(end, start + 1))}))
+        fixed.append(
+            slot.model_copy(update={"start": hhmm(start), "end": hhmm(max(end, start + 1))})
+        )
         start = max(end, start + 1)
     return tuple(fixed)
 
@@ -101,15 +118,23 @@ def repair_milestones(brief: EventBrief, plan: Plan, today: date) -> tuple[Miles
     missing = [
         Milestone(task_id=t.id, title=t.title, due_date=t.due_date)
         for t in plan.tasks
-        if t.package == Package.SCHEDULE and t.id not in have and not any(s.task_id == t.id for s in plan.run_sheet)
+        if t.package == Package.SCHEDULE
+        and t.id not in have
+        and not any(s.task_id == t.id for s in plan.run_sheet)
     ]
     out: list[Milestone] = []
     for m in (*plan.milestones, *missing):
         if m.task_id not in known:
             continue
         lead = leads.get(known[m.task_id].topic)
-        hi = brief.event_date if lead is None else max(today, brief.event_date - timedelta(days=lead))
-        out.append(m.model_copy(update={"due_date": clip(m.due_date, today, min(hi, brief.event_date))}))
+        hi = (
+            brief.event_date
+            if lead is None
+            else max(today, brief.event_date - timedelta(days=lead))
+        )
+        out.append(
+            m.model_copy(update={"due_date": clip(m.due_date, today, min(hi, brief.event_date))})
+        )
     return tuple(out)
 
 
@@ -123,14 +148,25 @@ def repair_checklist(brief: EventBrief, plan: Plan, today: date) -> tuple[Checkl
         for t in plan.tasks
         if t.id not in covered
     ]
-    return tuple(c.model_copy(update={"due_date": clip(c.due_date, today, brief.event_date)}) for c in kept)
+    return tuple(
+        c.model_copy(update={"due_date": clip(c.due_date, today, brief.event_date)}) for c in kept
+    )
+
+
+def _sheet_owner(plan: Plan) -> str:
+    """The task the run sheet belongs to: the programme task if there is one."""
+    programme = [t.id for t in plan.tasks if t.topic == Topic.PROGRAMME]
+    return programme[0] if programme else _first_task(plan, Package.SCHEDULE)
 
 
 def repair_plan(brief: EventBrief, plan: Plan, today: date) -> Plan:
     """Apply every repair. Afterwards all rules pass unless the brief itself is infeasible."""
     known = {t.id for t in plan.tasks}
-    sheet_owner = _first_task(plan, Package.SCHEDULE)
-    sheet = tuple(s if s.task_id in known else s.model_copy(update={"task_id": sheet_owner}) for s in plan.run_sheet)
+    sheet_owner = _sheet_owner(plan)
+    sheet = tuple(
+        s if s.task_id in known else s.model_copy(update={"task_id": sheet_owner})
+        for s in plan.run_sheet
+    )
     base = plan.model_copy(update={"run_sheet": sheet})
     return base.model_copy(
         update={

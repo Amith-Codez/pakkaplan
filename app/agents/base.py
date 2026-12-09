@@ -27,7 +27,7 @@ def block(tag: str, payload: object) -> str:
     return f"<{tag}>{safe}</{tag}>"
 
 
-def keep_valid(model: type[M], rows: list[dict[str, object]]) -> list[M]:
+def keep_valid[M: BaseModel](model: type[M], rows: list[dict[str, object]]) -> list[M]:
     """Convert raw rows into strict models, dropping any row that fails validation.
 
     Dropped rows are not hidden: missing work is caught by Devil's Advocate's rules.

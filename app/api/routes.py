@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter
@@ -56,8 +56,33 @@ def _result(brief: EventBrief, plan: Plan) -> dict[str, Any]:
     }
 
 
+async def _produce(brief: EventBrief, today: date, queue: asyncio.Queue[Event | None]) -> None:
+    """Run the planner into a queue, ending with None; a slow run ends with an error event."""
+    try:
+        async with asyncio.timeout(RUN_TIMEOUT_S):
+            async for event in Planner(client_from_env()).run(brief, today):
+                await queue.put(event)
+    except TimeoutError:
+        await queue.put({"type": "error", "message": "Planning took too long. Please try again."})
+    finally:
+        await queue.put(None)
+
+
+async def _drain(queue: asyncio.Queue[Event | None]) -> AsyncIterator[Event]:
+    """Yield queued events, with a heartbeat whenever the agents are quiet for a while."""
+    while True:
+        try:
+            event = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_S)
+        except TimeoutError:
+            yield {"type": "heartbeat"}
+            continue
+        if event is None:
+            return
+        yield event
+
+
 async def _stream(brief: EventBrief) -> AsyncIterator[bytes]:
-    """Run the agents with a heartbeat so proxies keep the connection open."""
+    """Stream a run (or replay a cached one) as NDJSON lines."""
     today = today_ist()
     key = PlanCache.key(brief, today)
     cached = cache.get(key)
@@ -66,28 +91,11 @@ async def _stream(brief: EventBrief) -> AsyncIterator[bytes]:
             yield _line({**event, "cached": True} if event["type"] == "plan" else event)
         return
     queue: asyncio.Queue[Event | None] = asyncio.Queue()
-
-    async def produce() -> None:
-        try:
-            async with asyncio.timeout(RUN_TIMEOUT_S):
-                async for event in Planner(client_from_env()).run(brief, today):
-                    await queue.put(event)
-        except TimeoutError:
-            await queue.put({"type": "error", "message": "Planning took too long. Please try again."})
-        finally:
-            await queue.put(None)
-
-    task = asyncio.create_task(produce())
+    task = asyncio.create_task(_produce(brief, today, queue))
     events: list[Event] = []
-    while True:
-        try:
-            event = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_S)
-        except TimeoutError:
-            yield _line({"type": "heartbeat"})
-            continue
-        if event is None:
-            break
-        events.append(event)
+    async for event in _drain(queue):
+        if event["type"] != "heartbeat":
+            events.append(event)
         yield _line(event)
     await task
     if events and events[-1]["type"] == "plan":
@@ -131,23 +139,40 @@ async def rebalance(req: CheckRequest) -> dict[str, Any]:
 async def stress(req: StressRequest) -> dict[str, Any]:
     """Show which rules break under a what-if scenario. No AI."""
     brief, plan_ = apply_stress(req.brief, req.plan, req.stress, today_ist())
-    return {"brief": brief.model_dump(mode="json"), "plan": plan_.model_dump(mode="json"),
-            **_result(brief, plan_)}
+    return {
+        "brief": brief.model_dump(mode="json"),
+        "plan": plan_.model_dump(mode="json"),
+        **_result(brief, plan_),
+    }
 
 
 @router.get("/samples")
 async def samples() -> dict[str, Any]:
     """Two ready briefs: one that works and one that cannot."""
     today = today_ist()
-    good = EventBrief(event_type=EventType.WEDDING, event_date=today + timedelta(days=75),
-                      budget_inr=1_200_000, guests=250)
-    bad = EventBrief(event_type=EventType.WEDDING, event_date=today + timedelta(days=40),
-                     budget_inr=50_000, guests=500)
+    good = EventBrief(
+        event_type=EventType.WEDDING,
+        event_date=today + timedelta(days=75),
+        budget_inr=1_200_000,
+        guests=250,
+    )
+    bad = EventBrief(
+        event_type=EventType.WEDDING,
+        event_date=today + timedelta(days=40),
+        budget_inr=50_000,
+        guests=500,
+    )
     return {"sample": good.model_dump(mode="json"), "impossible": bad.model_dump(mode="json")}
 
 
 @router.get("/health")
 async def health() -> JSONResponse:
     """Liveness and whether the AI is configured (never reveals the key)."""
-    return JSONResponse({"status": "ok", "ai": client_from_env() is not None,
-                         "rules": len(RULE_IDS), "today_ist": today_ist().isoformat()})
+    return JSONResponse(
+        {
+            "status": "ok",
+            "ai": client_from_env() is not None,
+            "rules": len(RULE_IDS),
+            "today_ist": today_ist().isoformat(),
+        }
+    )

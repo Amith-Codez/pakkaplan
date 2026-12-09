@@ -21,7 +21,9 @@ def _field(loc: tuple[object, ...]) -> str:
 
 def create_app(serve_static: bool = True) -> FastAPI:
     """Build the app. On Vercel the CDN serves ``public/`` so static serving is off."""
-    app = FastAPI(title="PakkaPlan", version="1.0.0", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="PakkaPlan", version="1.0.0", docs_url=None, redoc_url=None, openapi_url=None
+    )
     app.add_middleware(SecurityMiddleware)
 
     @app.exception_handler(RequestValidationError)

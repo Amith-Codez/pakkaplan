@@ -9,7 +9,17 @@ from pydantic import BaseModel
 from app.agents.base import Usage, block, keep_valid, load_prompt
 from app.llm.client import AIUnavailableError, LLMClient
 from app.llm.schemas import BudgetPackageDraft, ChecklistPackageDraft, ScheduleDraft
-from app.models import BudgetLine, ChecklistItem, EventBrief, Issue, Milestone, Package, Plan, Slot, Task
+from app.models import (
+    BudgetLine,
+    ChecklistItem,
+    EventBrief,
+    Issue,
+    Milestone,
+    Package,
+    Plan,
+    Slot,
+    Task,
+)
 from app.rules.template import template_package
 
 SCHEMAS: dict[Package, type[BaseModel]] = {
@@ -53,6 +63,7 @@ class Workhorse:
         brief: EventBrief,
         tasks: tuple[Task, ...],
         package: Package,
+        *,
         today: date,
         usage: Usage,
         feedback: tuple[Issue, ...] = (),
@@ -61,7 +72,16 @@ class Workhorse:
         """Complete one package; with ``feedback`` this is a revision of ``previous``."""
         if self._llm is not None:
             try:
-                return await self._ask(self._llm, brief, tasks, package, today, usage, feedback, previous)
+                return await self._ask(
+                    self._llm,
+                    brief,
+                    tasks,
+                    package,
+                    today=today,
+                    usage=usage,
+                    feedback=feedback,
+                    previous=previous,
+                )
             except AIUnavailableError:
                 pass
         usage.fallbacks.append(f"{self.name}:{package.value}")
@@ -73,6 +93,7 @@ class Workhorse:
         brief: EventBrief,
         tasks: tuple[Task, ...],
         package: Package,
+        *,
         today: date,
         usage: Usage,
         feedback: tuple[Issue, ...],
@@ -84,10 +105,15 @@ class Workhorse:
             block("tasks", [t.model_dump(mode="json") for t in tasks]),
         ]
         if feedback and previous is not None:
-            parts.append(block("feedback", {
-                "problems": [i.message for i in feedback],
-                "previous_answer": _package_view(previous, package),
-            }))
+            parts.append(
+                block(
+                    "feedback",
+                    {
+                        "problems": [i.message for i in feedback],
+                        "previous_answer": _package_view(previous, package),
+                    },
+                )
+            )
         result = await llm.generate(load_prompt("workhorse"), "\n".join(parts), SCHEMAS[package])
         usage.add(result.tokens)
         return _to_plan(tasks, package, result.data)

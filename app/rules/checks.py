@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -55,7 +56,8 @@ def budget_sum(ctx: Context) -> list[Issue]:
         return []
     word = "over" if gap > 0 else "under"
     return _issue(
-        "BUDGET_SUM", Package.BUDGET,
+        "BUDGET_SUM",
+        Package.BUDGET,
         f"Budget lines total {format_inr(total)}, {format_inr(abs(gap))} {word} the "
         f"{format_inr(ctx.brief.budget_inr)} budget.",
     )
@@ -66,7 +68,9 @@ def positive_amounts(ctx: Context) -> list[Issue]:
     bad = [b.category for b in ctx.plan.budget if b.amount_inr <= 0]
     if not bad:
         return []
-    return _issue("POSITIVE_AMOUNTS", Package.BUDGET, f"Zero or negative amount for: {', '.join(bad)}.")
+    return _issue(
+        "POSITIVE_AMOUNTS", Package.BUDGET, f"Zero or negative amount for: {', '.join(bad)}."
+    )
 
 
 def contingency(ctx: Context) -> list[Issue]:
@@ -76,7 +80,8 @@ def contingency(ctx: Context) -> list[Issue]:
     if CONTINGENCY_MIN <= share <= CONTINGENCY_MAX:
         return []
     return _issue(
-        "CONTINGENCY", Package.BUDGET,
+        "CONTINGENCY",
+        Package.BUDGET,
         f"Contingency is {share:.0%} of the budget; keep 5-10% for surprises.",
     )
 
@@ -91,7 +96,8 @@ def catering_per_guest(ctx: Context) -> list[Issue]:
     if amount >= needed:
         return []
     return _issue(
-        "CATERING_PER_GUEST", Package.BUDGET,
+        "CATERING_PER_GUEST",
+        Package.BUDGET,
         f"Catering {format_inr(amount)} can't feed {ctx.brief.guests} guests; "
         f"needs at least {format_inr(needed)} ({format_inr(plate)} a plate).",
     )
@@ -103,7 +109,9 @@ def required_categories(ctx: Context) -> list[Issue]:
     missing = [c for c in profile_for(ctx.brief.event_type).split if c.casefold() not in have]
     if not missing:
         return []
-    return _issue("REQUIRED_CATEGORIES", Package.BUDGET, f"Missing budget for: {', '.join(missing)}.")
+    return _issue(
+        "REQUIRED_CATEGORIES", Package.BUDGET, f"Missing budget for: {', '.join(missing)}."
+    )
 
 
 def deadline_window(ctx: Context) -> list[Issue]:
@@ -112,12 +120,18 @@ def deadline_window(ctx: Context) -> list[Issue]:
     issues: list[Issue] = []
     late = [m.title for m in ctx.plan.milestones if not lo <= m.due_date <= hi]
     if late:
-        issues += _issue("DEADLINE_WINDOW", Package.SCHEDULE,
-                         f"Dates outside today-to-event window: {', '.join(late)}.")
+        issues += _issue(
+            "DEADLINE_WINDOW",
+            Package.SCHEDULE,
+            f"Dates outside today-to-event window: {', '.join(late)}.",
+        )
     stray = [c.text for c in ctx.plan.checklist if not lo <= c.due_date <= hi]
     if stray:
-        issues += _issue("DEADLINE_WINDOW", Package.CHECKLIST,
-                         f"Checklist dates outside today-to-event window: {', '.join(stray)}.")
+        issues += _issue(
+            "DEADLINE_WINDOW",
+            Package.CHECKLIST,
+            f"Checklist dates outside today-to-event window: {', '.join(stray)}.",
+        )
     return issues
 
 
@@ -125,10 +139,14 @@ def day_of_order(ctx: Context) -> list[Issue]:
     """The event-day run sheet must run forwards in time."""
     slots = ctx.plan.run_sheet
     backwards = [s.title for s in slots if minutes(s.end) <= minutes(s.start)]
-    unsorted = any(minutes(a.start) > minutes(b.start) for a, b in zip(slots, slots[1:], strict=False))
+    unsorted = any(minutes(a.start) > minutes(b.start) for a, b in itertools.pairwise(slots))
     if not backwards and not unsorted:
         return []
-    detail = f"slots end before they start: {', '.join(backwards)}" if backwards else "slots out of order"
+    detail = (
+        f"slots end before they start: {', '.join(backwards)}"
+        if backwards
+        else "slots out of order"
+    )
     return _issue("DAY_OF_ORDER", Package.SCHEDULE, f"Run sheet problem: {detail}.")
 
 
@@ -137,7 +155,7 @@ def no_overlap(ctx: Context) -> list[Issue]:
     slots = sorted(ctx.plan.run_sheet, key=lambda s: minutes(s.start))
     clashes = [
         f"{a.title} / {b.title}"
-        for a, b in zip(slots, slots[1:], strict=False)
+        for a, b in itertools.pairwise(slots)
         if minutes(a.end) > minutes(b.start)
     ]
     if not clashes:
@@ -169,7 +187,9 @@ def checklist_coverage(ctx: Context) -> list[Issue]:
     bare = [t.id for t in ctx.plan.tasks if t.id not in covered]
     if not bare:
         return []
-    return _issue("CHECKLIST_COVERAGE", Package.CHECKLIST, f"No checklist item for tasks: {', '.join(bare)}.")
+    return _issue(
+        "CHECKLIST_COVERAGE", Package.CHECKLIST, f"No checklist item for tasks: {', '.join(bare)}."
+    )
 
 
 def task_ids(ctx: Context) -> list[Issue]:
@@ -177,7 +197,8 @@ def task_ids(ctx: Context) -> list[Issue]:
     ids = {t.id for t in ctx.plan.tasks}
     done = {
         Package.BUDGET: {b.task_id for b in ctx.plan.budget},
-        Package.SCHEDULE: {m.task_id for m in ctx.plan.milestones} | {s.task_id for s in ctx.plan.run_sheet},
+        Package.SCHEDULE: {m.task_id for m in ctx.plan.milestones}
+        | {s.task_id for s in ctx.plan.run_sheet},
         Package.CHECKLIST: {c.task_id for c in ctx.plan.checklist},
     }
     issues: list[Issue] = []
@@ -185,7 +206,9 @@ def task_ids(ctx: Context) -> list[Issue]:
         mine = {t.id for t in ctx.plan.tasks if t.package == pkg}
         problems = sorted((mine - refs) | (refs - ids))
         if problems:
-            issues += _issue("TASK_IDS", pkg, f"Tasks not completed or unknown: {', '.join(problems)}.")
+            issues += _issue(
+                "TASK_IDS", pkg, f"Tasks not completed or unknown: {', '.join(problems)}."
+            )
     return issues
 
 
@@ -201,7 +224,8 @@ def feasibility(ctx: Context) -> list[Issue]:
     if ctx.brief.budget_inr >= need:
         return []
     return _issue(
-        "FEASIBILITY", Package.BUDGET,
+        "FEASIBILITY",
+        Package.BUDGET,
         f"{format_inr(ctx.brief.budget_inr)} can't host {ctx.brief.guests} guests; "
         f"the minimum is about {format_inr(need)}.",
     )

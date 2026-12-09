@@ -29,13 +29,27 @@ def _issues_json(issues: tuple[Issue, ...] | list[Issue]) -> list[dict[str, Any]
 
 
 async def _work(
-    hands: Workhorse, brief: EventBrief, tasks: tuple[Task, ...], packages: list[Package],
-    today: date, usage: Usage, feedback: tuple[Issue, ...] = (), previous: Plan | None = None,
+    hands: Workhorse,
+    brief: EventBrief,
+    tasks: tuple[Task, ...],
+    packages: list[Package],
+    *,
+    today: date,
+    usage: Usage,
+    feedback: tuple[Issue, ...] = (),
+    previous: Plan | None = None,
 ) -> list[tuple[Package, Plan]]:
     """Run Workhorse on several packages at the same time."""
     jobs = [
-        hands.complete(brief, tasks, pkg, today, usage,
-                       tuple(i for i in feedback if i.package == pkg), previous)
+        hands.complete(
+            brief,
+            tasks,
+            pkg,
+            today=today,
+            usage=usage,
+            feedback=tuple(i for i in feedback if i.package == pkg),
+            previous=previous,
+        )
         for pkg in packages
     ]
     return list(zip(packages, await asyncio.gather(*jobs), strict=True))
@@ -74,7 +88,9 @@ class Planner:
         yield {"type": "tasks", "tasks": [t.model_dump(mode="json") for t in tasks]}
         yield {"type": "agent", "agent": "workhorse", "status": "working", "round": 1}
         plan = Plan(tasks=tasks)
-        for pkg, part in await _work(self.workhorse, brief, tasks, list(Package), today, usage):
+        for pkg, part in await _work(
+            self.workhorse, brief, tasks, list(Package), today=today, usage=usage
+        ):
             plan = merge(plan, part, pkg)
         for task in tasks:
             yield {"type": "task_done", "task_id": task.id, "package": task.package.value}
@@ -82,10 +98,17 @@ class Planner:
         repaired, infeasible, passed = False, False, RULE_IDS
         for n in range(1, MAX_SEND_BACKS + 2):
             yield {"type": "agent", "agent": "devils_advocate", "status": "working", "round": n}
-            verdict, passed = await self.devils_advocate.review(brief, plan, today, usage, ask_ai=n == 1)
+            verdict, passed = await self.devils_advocate.review(
+                brief, plan, today, usage, ask_ai=n == 1
+            )
             rounds.append(verdict.issues)
-            yield {"type": "review", "round": n, "approved": verdict.approved,
-                   "issues": _issues_json(verdict.issues), "passed": list(passed)}
+            yield {
+                "type": "review",
+                "round": n,
+                "approved": verdict.approved,
+                "issues": _issues_json(verdict.issues),
+                "passed": list(passed),
+            }
             if verdict.approved:
                 break
             if any(i.rule_id == "FEASIBILITY" for i in verdict.issues):
@@ -93,24 +116,48 @@ class Planner:
                 break
             if n > MAX_SEND_BACKS:
                 plan, repaired = repair_plan(brief, plan, today), True
-                passed = tuple(r for r in RULE_IDS if r not in {i.rule_id for i in run_checks(brief, plan, today)})
+                passed = tuple(
+                    r
+                    for r in RULE_IDS
+                    if r not in {i.rule_id for i in run_checks(brief, plan, today)}
+                )
                 yield {"type": "repair", "passed": list(passed)}
                 break
             packages = sorted({i.package for i in verdict.issues})
-            yield {"type": "send_back", "round": n, "packages": [p.value for p in packages],
-                   "issues": _issues_json(verdict.issues)}
+            yield {
+                "type": "send_back",
+                "round": n,
+                "packages": [p.value for p in packages],
+                "issues": _issues_json(verdict.issues),
+            }
             yield {"type": "agent", "agent": "workhorse", "status": "working", "round": n + 1}
-            for pkg, part in await _work(self.workhorse, brief, tasks, packages, today, usage,
-                                         verdict.issues, plan):
+            for pkg, part in await _work(
+                self.workhorse,
+                brief,
+                tasks,
+                packages,
+                today=today,
+                usage=usage,
+                feedback=verdict.issues,
+                previous=plan,
+            ):
                 plan = merge(plan, part, pkg)
-        meter = Meter(ai_calls=usage.ai_calls, tokens=usage.tokens,
-                      seconds=round(time.monotonic() - started, 1),
-                      source="ai" if usage.ai_calls else "template")
+        meter = Meter(
+            ai_calls=usage.ai_calls,
+            tokens=usage.tokens,
+            seconds=round(time.monotonic() - started, 1),
+            source="ai" if usage.ai_calls else "template",
+        )
         offer = counter_offer(brief) if infeasible else None
         yield {
-            "type": "plan", "plan": plan.model_dump(mode="json"), "meter": meter.model_dump(),
-            "rounds": len(rounds), "passed": list(passed), "audit": _audit(rounds, repaired),
-            "feasible": not infeasible, "counter_offer": offer.model_dump() if offer else None,
+            "type": "plan",
+            "plan": plan.model_dump(mode="json"),
+            "meter": meter.model_dump(),
+            "rounds": len(rounds),
+            "passed": list(passed),
+            "audit": _audit(rounds, repaired),
+            "feasible": not infeasible,
+            "counter_offer": offer.model_dump() if offer else None,
             "fallbacks": usage.fallbacks,
         }
 

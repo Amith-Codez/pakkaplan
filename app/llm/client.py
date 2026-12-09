@@ -7,6 +7,8 @@ import os
 from dataclasses import dataclass
 from typing import Protocol, TypeVar
 
+from google import genai
+from google.genai import types
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
@@ -37,16 +39,16 @@ class LLMClient(Protocol):
 class GeminiClient:
     """Gemini via the official google-genai SDK with JSON-schema output and a hard timeout."""
 
-    def __init__(self, api_key: str, model: str = DEFAULT_MODEL, timeout_s: float = CALL_TIMEOUT_S) -> None:
-        from google import genai  # imported lazily so tests never need the SDK online
-
+    def __init__(
+        self, api_key: str, model: str = DEFAULT_MODEL, timeout_s: float = CALL_TIMEOUT_S
+    ) -> None:
         self._client = genai.Client(api_key=api_key)
         self._model = model
         self._timeout_s = timeout_s
 
-    async def generate(self, system: str, user: str, schema: type[T]) -> AIResult[T]:  # pragma: no cover
-        from google.genai import types
-
+    async def generate(
+        self, system: str, user: str, schema: type[T]
+    ) -> AIResult[T]:  # pragma: no cover
         config = types.GenerateContentConfig(
             system_instruction=system,
             response_mime_type="application/json",
@@ -55,7 +57,9 @@ class GeminiClient:
         )
         try:
             resp = await asyncio.wait_for(
-                self._client.aio.models.generate_content(model=self._model, contents=user, config=config),
+                self._client.aio.models.generate_content(
+                    model=self._model, contents=user, config=config
+                ),
                 timeout=self._timeout_s,
             )
             data = schema.model_validate_json(resp.text or "")

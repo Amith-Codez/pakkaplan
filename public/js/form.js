@@ -50,10 +50,16 @@ function updateHints() {
   const days = el.date().value ? daysBetween(todayIST(), el.date().value) : NaN;
   hint('date-hint', Number.isFinite(days) ? `${day(el.date().value)} · ${days} days from today` : '');
   const guests = Number(el.guests().value);
-  const budget = parseRupees(el.budget().value);
   hint('guest-hint', guests > 0 ? `${grouped(guests)} guests` : '');
-  const perGuest = budget && guests > 0 ? ` · ${inr(Math.floor(budget / guests))} per guest` : '';
-  hint('budget-hint', budget ? `${words(budget)}${perGuest}` : '', budget && guests > 0 && budget / guests < 300 ? 'warn' : '');
+  budgetHint(parseRupees(el.budget().value), guests);
+}
+
+/** @param {number | null} budget @param {number} guests */
+function budgetHint(budget, guests) {
+  if (!budget) return hint('budget-hint', '');
+  if (!(guests > 0)) return hint('budget-hint', words(budget));
+  const each = Math.floor(budget / guests);
+  hint('budget-hint', `${words(budget)} · ${inr(each)} per guest`, each < 300 ? 'warn' : '');
 }
 
 /**
@@ -64,17 +70,18 @@ export function readBrief() {
   const today = todayIST();
   const date = el.date().value;
   const guests = Number(el.guests().value);
-  const budget = parseRupees(el.budget().value);
+  const budget = parseRupees(el.budget().value) ?? 0;
   [el.date(), el.guests(), el.budget()].forEach((x) => x.removeAttribute('aria-invalid'));
-  if (!date || date <= today || daysBetween(today, date) > MAX_DAYS) {
-    return bad(el.date(), 'Pick an event date from tomorrow up to two years ahead.');
-  }
-  if (!Number.isInteger(guests) || guests < 1 || guests > MAX_GUESTS) {
-    return bad(el.guests(), `Guests must be a whole number from 1 to ${grouped(MAX_GUESTS)}.`);
-  }
-  if (budget === null || budget < MIN_BUDGET || budget > MAX_BUDGET) {
-    return bad(el.budget(), `Budget must be between ${inr(MIN_BUDGET)} and ${inr(MAX_BUDGET)}.`);
-  }
+  const checks = [
+    { ok: Boolean(date) && date > today && daysBetween(today, date) <= MAX_DAYS, field: el.date(),
+      error: 'Pick an event date from tomorrow up to two years ahead.' },
+    { ok: Number.isInteger(guests) && guests >= 1 && guests <= MAX_GUESTS, field: el.guests(),
+      error: `Guests must be a whole number from 1 to ${grouped(MAX_GUESTS)}.` },
+    { ok: budget >= MIN_BUDGET && budget <= MAX_BUDGET, field: el.budget(),
+      error: `Budget must be between ${inr(MIN_BUDGET)} and ${inr(MAX_BUDGET)}.` },
+  ];
+  const failed = checks.find((c) => !c.ok);
+  if (failed) return bad(failed.field, failed.error);
   const type = /** @type {HTMLSelectElement} */ (el.type()).value;
   return { brief: { event_type: type, event_date: date, budget_inr: budget, guests } };
 }
