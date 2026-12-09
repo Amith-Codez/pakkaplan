@@ -17,6 +17,7 @@ from app.agents.workhorse import Workhorse
 from app.llm.client import LLMClient
 from app.models import EventBrief, Issue, Meter, Package, Plan, Task
 from app.rules.checks import RULE_IDS, run_checks
+from app.rules.diff import changes
 from app.rules.repair import repair_plan
 from app.rules.template import merge
 from app.rules.whatif import counter_offer
@@ -88,6 +89,26 @@ class _Run:
     repaired: bool = False
     infeasible: bool = False
     done: bool = False
+    changes: list[Event] = field(default_factory=list)
+
+    def timed(self, agent: str, since: float) -> None:
+        """Add the time since ``since`` to an agent's clock."""
+        self.usage.stat(agent).seconds += time.monotonic() - since
+
+    def record(self, before: Plan, packages: list[Package], round_no: int, by: str) -> None:
+        """Keep the before/after lines of every package that changed."""
+        for pkg in packages:
+            removed, added = changes(before, self.current, pkg)
+            if removed or added:
+                self.changes.append(
+                    {
+                        "round": round_no,
+                        "package": pkg.value,
+                        "by": by,
+                        "removed": removed,
+                        "added": added,
+                    }
+                )
 
     @property
     def current(self) -> Plan:
@@ -120,7 +141,9 @@ class Planner:
     async def _assign_and_work(self, s: _Run) -> AsyncIterator[Event]:
         """Mastermind assigns tasks; Workhorse completes all three packages in parallel."""
         yield {"type": "agent", "agent": "mastermind", "status": "working"}
+        since = time.monotonic()
         s.tasks = await self.mastermind.plan(s.brief, s.today, s.usage)
+        s.timed("mastermind", since)
         yield {"type": "tasks", "tasks": [t.model_dump(mode="json") for t in s.tasks]}
         yield {"type": "agent", "agent": "workhorse", "status": "working", "round": 1}
         await self._redo(s, list(Package), ())
@@ -129,7 +152,9 @@ class Planner:
 
     async def _redo(self, s: _Run, packages: list[Package], feedback: tuple[Issue, ...]) -> None:
         """Have Workhorse (re)do some packages and merge them into the plan."""
-        plan = s.plan or Plan(tasks=s.tasks)
+        before = s.plan
+        plan = before or Plan(tasks=s.tasks)
+        since = time.monotonic()
         done = await _work(
             self.workhorse,
             s.brief,
@@ -140,16 +165,21 @@ class Planner:
             feedback=feedback,
             previous=s.plan,
         )
+        s.timed("workhorse", since)
         for pkg, part in done:
             plan = merge(plan, part, pkg)
         s.plan = plan
+        if before is not None:
+            s.record(before, packages, len(s.rounds) + 1, "workhorse")
 
     async def _review_round(self, s: _Run, n: int) -> AsyncIterator[Event]:
         """Devil's Advocate reviews; approve, stop, repair, or send work back."""
         yield {"type": "agent", "agent": "devils_advocate", "status": "working", "round": n}
+        since = time.monotonic()
         verdict, s.passed = await self.devils_advocate.review(
             s.brief, s.current, s.today, s.usage, ask_ai=n == 1
         )
+        s.timed("devils_advocate", since)
         s.rounds.append(verdict.issues)
         issues = _issues_json(verdict.issues)
         yield {
@@ -174,14 +204,21 @@ class Planner:
         }
         yield {"type": "agent", "agent": "workhorse", "status": "working", "round": n + 1}
         await self._redo(s, packages, verdict.issues)
+        yield {
+            "type": "revised",
+            "round": n + 1,
+            "changes": [c for c in s.changes if c["round"] == n + 1],
+        }
 
 
 def _repair(s: _Run) -> Event:
     """Last resort after two send-backs: fix in code and re-check."""
-    s.plan, s.repaired = repair_plan(s.brief, s.current, s.today), True
+    before = s.current
+    s.plan, s.repaired = repair_plan(s.brief, before, s.today), True
+    s.record(before, list(Package), len(s.rounds), "code")
     failed = {i.rule_id for i in run_checks(s.brief, s.current, s.today)}
     s.passed = tuple(r for r in RULE_IDS if r not in failed)
-    return {"type": "repair", "passed": list(s.passed)}
+    return {"type": "repair", "passed": list(s.passed), "changes": s.changes}
 
 
 def _result(s: _Run) -> Event:
@@ -203,6 +240,8 @@ def _result(s: _Run) -> Event:
         "feasible": not s.infeasible,
         "counter_offer": offer.model_dump() if offer else None,
         "fallbacks": s.usage.fallbacks,
+        "agents": {name: stat.dump() for name, stat in s.usage.agents.items()},
+        "changes": s.changes,
     }
 
 

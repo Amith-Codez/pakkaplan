@@ -1,62 +1,54 @@
-/* Design tokens: one place for colour, type, space and motion. All text pairs meet WCAG AA. */
+/* Design tokens: "Calm Confidence". See DESIGN.md. Light/dark via light-dark(). */
 :root {
   color-scheme: light dark;
-  --paper: #fbf7f0;
-  --surface: #ffffff;
-  --sunk: #f3ede2;
-  --ink: #1b1a17;
-  --muted: #5b564d;
-  --line: #e4dccd;
-  --accent: #c2410c;
-  --accent-soft: #fff1e6;
-  --mm: #4338ca;
-  --mm-soft: #eef0ff;
-  --wh: #0f766e;
-  --wh-soft: #e6f6f3;
-  --da: #b91c1c;
-  --da-soft: #fdecec;
-  --ok: #15803d;
-  --ok-soft: #e9f7ee;
-  --warn: #a16207;
-  --warn-soft: #fdf6dd;
-  --focus: #2563eb;
-  --shadow: 0 1px 2px rgb(27 26 23 / 6%), 0 8px 24px rgb(27 26 23 / 6%);
-  --radius: 16px;
-  --radius-sm: 10px;
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --fast: 160ms;
-  --slow: 420ms;
-}
+  --bg: light-dark(#F7F7F4, #0A0B0D);
+  --surface: light-dark(#FFFFFF, #131418);
+  --surface-2: light-dark(#F1F1EC, #1A1C21);
+  --line: light-dark(#E6E5DF, #26282E);
+  --line-strong: light-dark(#D4D3CB, #34373E);
+  --ink: light-dark(#0E0F12, #F3F3EF);
+  --ink-2: light-dark(#4A4C55, #A9ABB3);
+  --ink-3: light-dark(#63656E, #8F929B);
+  --on-ink: light-dark(#FFFFFF, #0E0F12);
+  --brand: light-dark(#0A7A55, #34D399);
+  --brand-ink: light-dark(#065F43, #6EE7B7);
+  --brand-soft: light-dark(#E7F5EF, #0E2A21);
+  --gold: light-dark(#B7791F, #F5C26B);
+  --gold-ink: light-dark(#7A4E00, #F5C26B);
+  --gold-soft: light-dark(#FBF3E4, #2A2213);
+  --mm: light-dark(#4F46E5, #A5B4FC);
+  --mm-soft: light-dark(#EEF0FF, #1D1F3D);
+  --wh: light-dark(#0E7490, #67E8F9);
+  --wh-soft: light-dark(#E6F6FA, #0F2930);
+  --da: light-dark(#BE123C, #FDA4AF);
+  --da-soft: light-dark(#FDEDF1, #341820);
+  --slate: light-dark(#64748B, #94A3B8);
+  --plum: light-dark(#9333EA, #D8B4FE);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #14130f;
-    --surface: #1d1c18;
-    --sunk: #26241f;
-    --ink: #f4efe6;
-    --muted: #b5ad9f;
-    --line: #36332c;
-    --accent: #fb923c;
-    --accent-soft: #3a2414;
-    --mm: #a5b4fc;
-    --mm-soft: #23244a;
-    --wh: #5eead4;
-    --wh-soft: #12312d;
-    --da: #fca5a5;
-    --da-soft: #3d1c1c;
-    --ok: #86efac;
-    --ok-soft: #15301f;
-    --warn: #fcd34d;
-    --warn-soft: #362b0f;
-    --focus: #93c5fd;
-    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 30%);
-  }
-}
+  /* The run console is always dark: a deliberate contrast block. */
+  --c-bg: #0C0D10;
+  --c-surface: #15171C;
+  --c-line: #2A2D34;
+  --c-ink: #F3F3EF;
+  --c-ink-2: #B4B7BF;
+  --c-ink-3: #8E919A;
+  --c-mm: #A5B4FC;
+  --c-wh: #67E8F9;
+  --c-da: #FDA4AF;
+  --c-ok: #34D399;
 
-@media (prefers-reduced-motion: reduce) {
-  :root { --fast: 0ms; --slow: 0ms; }
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Inter Tight", "Inter", system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --r-sm: 9px;
+  --r-md: 13px;
+  --r-lg: 20px;
+  --shadow: 0 1px 2px light-dark(rgb(14 15 18 / 5%), rgb(0 0 0 / 40%)),
+    0 12px 32px -12px light-dark(rgb(14 15 18 / 14%), rgb(0 0 0 / 60%));
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --max: 1180px;
 }
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }

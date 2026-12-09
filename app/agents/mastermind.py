@@ -30,7 +30,7 @@ class Mastermind:
                     return tasks
             except AIUnavailableError:
                 pass
-        usage.fallbacks.append(self.name)
+        usage.fell_back(self.name, "mastermind")
         return template_tasks(brief, today)
 
     @staticmethod
@@ -41,7 +41,7 @@ class Mastermind:
             "brief", {**brief.model_dump(mode="json"), "today_in_india": today.isoformat()}
         )
         result = await llm.generate(load_prompt("mastermind"), user, MastermindDraft)
-        usage.add(result.tokens)
+        usage.add(result.tokens, result.provider, "mastermind")
         rows = [t.model_dump() for t in result.data.tasks]
         return tuple(keep_valid(Task, rows))
 

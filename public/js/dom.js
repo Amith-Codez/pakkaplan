@@ -6,8 +6,11 @@
  * @typedef {Record<string, string | number | boolean | EventListener | undefined>} Attrs
  */
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const BANNED = new Set(['style', 'srcdoc', 'innerhtml']);
+
 /**
- * Create an element with attributes, listeners (keys starting "on") and children.
+ * Create an HTML element with attributes, listeners (keys starting "on") and children.
  * @param {string} tag
  * @param {Attrs} [attrs]
  * @param {...(Child | Child[])} children
@@ -21,21 +24,38 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 /**
+ * Create an SVG element. Geometry is set as attributes, never as inline style.
+ * @param {string} tag
+ * @param {Attrs} [attrs]
+ * @param {...(Child | Child[])} children
+ * @returns {SVGElement}
+ */
+export function svg(tag, attrs = {}, ...children) {
+  const el = /** @type {SVGElement} */ (document.createElementNS(SVG_NS, tag));
+  for (const [key, value] of Object.entries(attrs)) setAttr(el, key, value);
+  append(el, children.flat());
+  return el;
+}
+
+/**
  * Set one attribute or listener; undefined and false mean "leave it off".
- * @param {HTMLElement} el
+ * Inline styles, srcdoc and string event handlers are refused outright.
+ * @param {Element} el
  * @param {string} key
  * @param {Attrs[string]} value
  */
 function setAttr(el, key, value) {
   if (value === undefined || value === false) return;
-  if (typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
-  else if (key === 'class') el.className = String(value);
-  else el.setAttribute(key, value === true ? '' : String(value));
+  const name = key.toLowerCase();
+  if (BANNED.has(name)) throw new Error(`Refusing unsafe attribute "${key}"`);
+  if (typeof value === 'function') return el.addEventListener(name.slice(2), value);
+  if (name.startsWith('on')) throw new Error(`Refusing string handler "${key}"`);
+  el.setAttribute(key, value === true ? '' : String(value));
 }
 
 /**
  * Append children, turning strings and numbers into text nodes.
- * @param {HTMLElement} el
+ * @param {Element} el
  * @param {Child[]} children
  */
 export function append(el, children) {
@@ -47,7 +67,7 @@ export function append(el, children) {
 
 /**
  * Replace everything inside an element.
- * @param {HTMLElement} el
+ * @param {Element} el
  * @param {...(Child | Child[])} children
  */
 export function render(el, ...children) {
@@ -76,3 +96,6 @@ export function announce(message) {
   live.textContent = '';
   window.setTimeout(() => { live.textContent = message; }, 50);
 }
+
+/** @returns {boolean} true when motion should be minimal (reduced motion or a hidden tab). */
+export const calm = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;

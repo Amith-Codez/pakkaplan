@@ -3,116 +3,154 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PakkaPlan: the event plan that proves itself</title>
-  <meta name="description" content="Three AI agents plan your event's schedule, budget and checklist, catch each other's mistakes, and prove it with twelve checks.">
-  <meta name="theme-color" content="#fbf7f0">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='none' stroke='%23c2410c' stroke-width='3'/%3E%3Cpath d='M10 16.5l4 4 8-9' fill='none' stroke='%23c2410c' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>PakkaPlan: plan any event, verified by three AI agents</title>
+  <meta name="description" content="Schedule, budget and checklist for any event in under 30 seconds. Three AI agents plan it, check each other's work against 12 rules, and show you every fix.">
+  <meta name="theme-color" content="#F7F7F4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0A0B0D" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230E0F12'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='%2334D399' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
-  <link rel="stylesheet" href="/css/plan.css">
+  <link rel="stylesheet" href="/css/run.css">
+  <link rel="stylesheet" href="/css/result.css">
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="PakkaPlan home">
-      <span class="brand-mark" aria-hidden="true">✓</span>
-      <span>Pakka<strong>Plan</strong></span>
+  <div class="glow" aria-hidden="true"></div>
+  <header class="topbar wrap">
+    <a class="logo" href="/" aria-label="PakkaPlan home">
+      <span class="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      PakkaPlan
     </a>
-    <p class="mode" id="mode" role="status">Checking AI…</p>
+    <nav class="links" aria-label="Site">
+      <a href="#how">How it works</a>
+      <a href="#rulebook-title">The 12 checks</a>
+      <a href="https://github.com/Amith-Codez/pakkaplan">Source</a>
+    </nav>
+    <div class="top-right">
+      <p class="pill" role="status"><span class="dot" id="mode-dot" aria-hidden="true"></span><span id="mode">Checking AI…</span></p>
+      <button class="icon-btn" id="theme" type="button" aria-label="Use dark theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="hero" aria-labelledby="hero-title">
-      <p class="eyebrow">Three agents. Every mistake caught. Proven.</p>
-      <h1 id="hero-title">Plan your event. <span class="hl">Pakka.</span></h1>
-      <p class="lede">Mastermind breaks the work down, Workhorse does it, and Devil's Advocate checks it against 12 hard rules and sends mistakes back until the plan holds.</p>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <p class="eyebrow"><b>3 agents</b> that check each other's work</p>
+      <h1 id="hero-title">Plan any event. Get it <em>pakka.</em></h1>
+      <p class="sub">A schedule, a budget split and a checklist in under 30 seconds, verified against 12 rules before you see them. Edit anything; it re-checks instantly.</p>
+
+      <form class="composer card" id="brief" novalidate aria-label="Your event">
+        <div class="fields">
+          <div class="f">
+            <label class="f-label" for="event_type">Event</label>
+            <select id="event_type" name="event_type" required>
+              <option value="wedding">Wedding</option>
+              <option value="birthday">Birthday party</option>
+              <option value="corporate_offsite">Corporate offsite</option>
+              <option value="conference">Conference</option>
+              <option value="college_fest">College fest</option>
+              <option value="other">Other event</option>
+            </select>
+            <span class="f-hint" id="type-hint">Sets lead times and budget mix</span>
+          </div>
+          <div class="f">
+            <label class="f-label" for="event_date">Date</label>
+            <input id="event_date" name="event_date" type="date" required aria-describedby="date-hint">
+            <span class="f-hint" id="date-hint"></span>
+          </div>
+          <div class="f">
+            <label class="f-label" for="guests">Guests</label>
+            <input id="guests" name="guests" type="number" inputmode="numeric" min="1" max="5000" step="1" required aria-describedby="guest-hint">
+            <span class="f-hint" id="guest-hint"></span>
+          </div>
+          <div class="f">
+            <label class="f-label" for="budget_inr">Budget (₹)</label>
+            <span class="money"><span aria-hidden="true">₹</span><input id="budget_inr" name="budget_inr" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="budget-hint"></span>
+            <span class="f-hint" id="budget-hint"></span>
+          </div>
+          <button class="go" id="go" type="submit"><span id="go-text">Generate plan</span><kbd aria-hidden="true">⌘ ↵</kbd></button>
+        </div>
+        <div class="helper">
+          <p class="feasible" id="feasibility" role="status"></p>
+          <div class="quick" role="group" aria-label="Examples">
+            <button class="qc" id="sample" type="button">Try a sample</button>
+            <button class="qc" id="impossible" type="button" data-kind="warn">Try an impossible brief</button>
+            <button class="qc" id="resume" type="button" hidden>Open my last plan</button>
+          </div>
+        </div>
+        <p class="form-error" id="form-error" role="alert"></p>
+      </form>
+      <ul class="trust">
+        <li>12 rule checks on every plan</li>
+        <li>Mistakes sent back, never hidden</li>
+        <li>Nothing stored on our servers</li>
+      </ul>
     </section>
 
-    <form class="brief card" id="brief" novalidate aria-labelledby="brief-title">
-      <h2 id="brief-title" class="sr-only">Your event</h2>
-      <p class="madlib">
-        <span>Plan a</span>
-        <label class="field">
-          <span class="sr-only">Event type</span>
-          <select id="event_type" name="event_type" required>
-            <option value="wedding">wedding</option>
-            <option value="birthday">birthday party</option>
-            <option value="corporate_offsite">corporate offsite</option>
-            <option value="conference">conference</option>
-            <option value="college_fest">college fest</option>
-            <option value="other">other event</option>
-          </select>
-        </label>
-        <span>on</span>
-        <label class="field">
-          <span class="sr-only">Event date</span>
-          <input id="event_date" name="event_date" type="date" required aria-describedby="date-hint">
-        </label>
-        <span>for</span>
-        <label class="field field-num">
-          <span class="sr-only">Number of guests</span>
-          <input id="guests" name="guests" type="number" inputmode="numeric" min="1" max="5000" step="1" required aria-describedby="guest-hint">
-        </label>
-        <span>guests with</span>
-        <label class="field field-money">
-          <span class="sr-only">Total budget in rupees</span>
-          <span class="prefix" aria-hidden="true">₹</span>
-          <input id="budget_inr" name="budget_inr" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="budget-hint">
-        </label>
-      </p>
-      <div class="hints">
-        <p id="date-hint" class="hint"></p>
-        <p id="guest-hint" class="hint"></p>
-        <p id="budget-hint" class="hint"></p>
-      </div>
-      <p class="form-error" id="form-error" role="alert"></p>
-      <div class="actions">
-        <button class="btn btn-primary" id="go" type="submit">Make it pakka <span aria-hidden="true">→</span></button>
-        <button class="btn btn-ghost" id="sample" type="button">Try a sample</button>
-        <button class="btn btn-ghost" id="impossible" type="button">Try an impossible brief</button>
-      </div>
-    </form>
-
-    <section class="room" id="room" hidden aria-labelledby="room-title" aria-busy="false">
+    <section class="run wrap" id="room" hidden aria-labelledby="room-title" aria-busy="false">
       <div class="section-head">
-        <h2 id="room-title">The agent room</h2>
-        <p class="muted" id="room-status"></p>
-      </div>
-      <ol class="agents" id="agents"></ol>
-      <div class="room-grid">
-        <div class="feed card">
-          <h3>What's happening</h3>
-          <ol class="feed-list" id="feed" tabindex="0" aria-label="Agent activity, newest last"></ol>
+        <div>
+          <p class="kicker">Live run</p>
+          <h2 id="room-title">Watch the agents work</h2>
+          <p class="muted">Every hand-off and every send-back, as it happens.</p>
         </div>
-        <div class="proof card">
-          <h3>Devil's Advocate's 12 checks</h3>
-          <ul class="rules" id="rules"></ul>
+        <p class="pill num" id="room-status" role="status"></p>
+      </div>
+      <div class="console">
+        <div class="console-bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="run-id">pakkaplan · run</span>
+          <span id="run-clock" class="num">0.0 s</span>
+        </div>
+        <div class="console-grid">
+          <div class="stage">
+            <ol class="heads" id="agents" aria-label="Agents"></ol>
+            <ol class="seq" id="feed" tabindex="0" aria-label="Agent conversation, oldest first"></ol>
+          </div>
+          <aside class="checks" aria-labelledby="checks-title">
+            <div class="checks-head"><h3 id="checks-title">Devil's Advocate's checks</h3><p class="score" id="score">0<small>/12</small></p></div>
+            <svg class="bar" viewBox="0 0 120 4" preserveAspectRatio="none" aria-hidden="true"><rect id="score-bar" width="0" height="4" rx="2"/></svg>
+            <ul class="rules" id="rules"></ul>
+          </aside>
         </div>
       </div>
     </section>
 
-    <section class="result" id="result" hidden tabindex="-1" aria-label="Your plan">
-      <div class="verdict card" id="verdict"></div>
-      <div class="whatif card" id="whatif"></div>
-      <div class="plan card" id="plan"></div>
+    <section class="result wrap" id="result" hidden tabindex="-1" aria-labelledby="verdict-title">
+      <div id="verdict"></div>
+      <div class="doc" id="doc">
+        <nav class="toc" id="toc" aria-label="Plan sections"></nav>
+        <div class="sections" id="sections"></div>
+      </div>
     </section>
 
-    <section class="how" aria-labelledby="how-title">
-      <h2 id="how-title">How PakkaPlan works</h2>
-      <ol class="how-steps">
-        <li><strong class="t-mm">Mastermind</strong> breaks your event into tasks and assigns each to a work package: schedule, budget or checklist.</li>
-        <li><strong class="t-wh">Workhorse</strong> completes all three packages at the same time, task by task.</li>
-        <li><strong class="t-da">Devil's Advocate</strong> runs 12 hard checks plus an AI review and sends only the faulty work back, up to two times.</li>
-      </ol>
-      <p class="muted">Edit anything afterwards and the 12 checks re-run instantly, with no AI call. Your inputs are never stored.</p>
+    <section class="how wrap" id="how" aria-labelledby="how-title">
+      <div class="section-head">
+        <div><p class="kicker">How it works</p><h2 id="how-title">Three agents, one rule: nothing ships unchecked</h2></div>
+      </div>
+      <div class="how-grid">
+        <article class="card how-card"><span class="tile" data-agent="mastermind" aria-hidden="true">M</span><h3>Mastermind</h3><p>Reads your brief, breaks the event into 6 to 10 tasks and assigns each one to a work package: schedule, budget or checklist.</p></article>
+        <article class="card how-card"><span class="tile" data-agent="workhorse" aria-hidden="true">W</span><h3>Workhorse</h3><p>Completes all three packages at the same time. When work comes back, it fixes only what was flagged and keeps the rest.</p></article>
+        <article class="card how-card"><span class="tile" data-agent="devils_advocate" aria-hidden="true">D</span><h3>Devil's Advocate</h3><p>Runs 12 hard checks in code plus an AI review, sends faulty work back up to twice, then repairs anything left in code.</p></article>
+      </div>
+      <h3 class="kicker" id="rulebook-title">The 12 checks</h3>
+      <ol class="rulebook" id="rulebook" aria-labelledby="rulebook-title"></ol>
     </section>
   </main>
 
-  <footer class="footer">
-    <p>PakkaPlan · built for PromptWars × Syntax Squad · <a href="https://github.com/Amith-Codez/pakkaplan">Source on GitHub</a></p>
+  <footer>
+    <div class="wrap">
+      <p>PakkaPlan · built for PromptWars × Syntax Squad</p>
+      <p>Gemini first, Groq as backup, a built-in planner if both are down. Your inputs are never stored.</p>
+    </div>
   </footer>
+  <div class="toast" id="toast" hidden></div>
   <p class="sr-only" id="announcer" aria-live="polite"></p>
 </body>
 </html>

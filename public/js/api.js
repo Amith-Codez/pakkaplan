@@ -81,5 +81,5 @@ export const stress = (brief, plan, stress) => post('/api/stress', { brief, plan
 /** @returns {Promise<{sample: Brief, impossible: Brief}>} */
 export const samples = () => fetch('/api/samples').then(readJson);
 
-/** @returns {Promise<{ai: boolean, rules: number, today_ist: string}>} */
+/** @returns {Promise<{ai: boolean, providers: string[], rules: number, today_ist: string}>} */
 export const health = () => fetch('/api/health').then(readJson);

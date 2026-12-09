@@ -24,6 +24,8 @@ jobs:
         run: mypy
       - name: Tests (coverage gate 95%)
         run: pytest --cov=app
+      - name: Dependency audit (known CVEs)
+        run: pip install pip-audit && pip-audit -r requirements.txt
 
   web:
     runs-on: ubuntu-latest
@@ -39,6 +41,8 @@ jobs:
           cache: npm
       - run: python -m venv .venv && .venv/bin/pip install -r requirements.txt
       - run: npm ci
+      - name: Dependency audit (known CVEs)
+        run: npm audit --audit-level=high
       - name: Lint (size, complexity, no innerHTML)
         run: npx eslint public/js tests/js
       - name: Types (tsc --checkJs strict)

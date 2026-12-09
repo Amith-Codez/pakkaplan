@@ -6,7 +6,7 @@ import itertools
 from datetime import date
 
 import pytest
-from app.llm.client import GeminiClient, client_from_env
+from app.llm.client import client_from_env
 from app.models import EventBrief, Milestone, Plan, Slot
 from app.rules.checks import minutes, run_checks
 from app.rules.repair import repair_plan, repair_run_sheet
@@ -52,8 +52,9 @@ def test_stray_ids_are_reassigned_and_missing_milestones_added(
 
 def test_client_needs_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     assert client_from_env() is None
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
     monkeypatch.setenv("GEMINI_MODEL", "some-model")
     client = client_from_env()
-    assert isinstance(client, GeminiClient)
+    assert client is not None and client.names == ["Gemini"]

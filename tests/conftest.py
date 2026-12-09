@@ -11,6 +11,13 @@ from app.rules.template import template_plan
 TODAY = date(2026, 12, 9)
 
 
+@pytest.fixture(autouse=True)
+def offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never call a real AI provider, even if keys are set in the shell."""
+    for key in ("GEMINI_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+
+
 def make_brief(
     event_type: EventType = EventType.WEDDING,
     days: int = 75,

@@ -1,18 +1,19 @@
 // @ts-check
-/** Entry point: wires the brief form to the streaming agent run and the result area. */
+/** Entry point: wires the composer to the streaming agent run and the result area. */
 import * as api from './api.js';
-import { announce, byId } from './dom.js';
+import { announce, byId, calm, h, render } from './dom.js';
 import { fill, initForm, readBrief } from './form.js';
-import { drawResult, onReplan } from './result.js';
-import { onEvent, resetRoom } from './room.js';
-import { fromPlanEvent, getState, patchState, setState } from './state.js';
+import { drawResult, initUndoKey, onReplan } from './result/index.js';
+import { drawRulebook } from './rules.js';
+import { onEvent, resetRoom, stopClock } from './run/room.js';
+import { forget, fromPlanEvent, getState, patchState, saved, setState } from './state.js';
+import { initTheme } from './theme.js';
 
 /** @type {AbortController | null} */
 let running = null;
 
-/** Minimum pause after each event so the agent room reads like a conversation, even from cache. */
-const PACE_MS = { agent: 250, tasks: 450, task_done: 90, review: 650, send_back: 550, repair: 500 };
-const calm = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Minimum pause after each event so the run reads like a conversation, even from cache. */
+const PACE_MS = { agent: 260, tasks: 520, task_done: 80, review: 700, send_back: 650, revised: 520, repair: 520 };
 
 /** @param {api.StreamEvent} e */
 const pause = (e) => new Promise((resolve) => {
@@ -21,16 +22,13 @@ const pause = (e) => new Promise((resolve) => {
 
 /** @param {boolean} busy */
 function setBusy(busy) {
-  const go = /** @type {HTMLButtonElement} */ (byId('go'));
-  go.disabled = busy;
-  go.textContent = busy ? 'Agents at work…' : 'Make it pakka →';
+  /** @type {HTMLButtonElement} */ (byId('go')).disabled = busy;
+  byId('go-text').textContent = busy ? 'Agents at work…' : 'Generate plan';
   byId('room').setAttribute('aria-busy', String(busy));
 }
 
 /** @param {string} message */
-function showError(message) {
-  byId('form-error').textContent = message;
-}
+const showError = (message) => { byId('form-error').textContent = message; };
 
 /** @param {api.Brief} brief */
 async function plan(brief) {
@@ -38,19 +36,19 @@ async function plan(brief) {
   running = new AbortController();
   showError('');
   setBusy(true);
-  resetRoom();
+  resetRoom(brief);
+  forget();
   byId('room').hidden = false;
   byId('result').hidden = true;
-  byId('room').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  byId('room').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
   announce('Planning started. Mastermind is breaking down the work.');
   try {
     let chain = Promise.resolve();
-    await api.streamPlan(brief, (e) => {
-      chain = chain.then(() => { handle(brief, e); return pause(e); });
-    }, running.signal);
+    await api.streamPlan(brief, (e) => { chain = chain.then(() => { handle(brief, e); return pause(e); }); }, running.signal);
     await chain;
     await finish();
   } catch (err) {
+    stopClock();
     if (!(err instanceof DOMException && err.name === 'AbortError')) {
       showError(err instanceof Error ? `Couldn't plan: ${err.message}` : "Couldn't reach the planner. Please try again.");
     }
@@ -73,16 +71,21 @@ async function finish() {
     const r = await api.check(s.brief, s.plan);
     patchState({ approved: r.approved, passed: r.passed, issues: r.issues });
   }
-  const result = byId('result');
-  result.hidden = false;
-  drawResult();
-  result.focus({ preventScroll: true });
-  result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  show();
   const done = getState();
   announce(done?.feasible ? `Plan ready. ${done.passed.length} of 12 checks passed.` : 'This brief cannot work. Three fixes are offered.');
 }
 
-function submit(/** @type {SubmitEvent} */ ev) {
+function show() {
+  const result = byId('result');
+  result.hidden = false;
+  drawResult();
+  result.focus({ preventScroll: true });
+  result.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+}
+
+/** @param {SubmitEvent} ev */
+function submit(ev) {
   ev.preventDefault();
   const read = readBrief();
   if ('error' in read) {
@@ -107,16 +110,32 @@ async function useSample(which) {
 async function showMode() {
   const mode = byId('mode');
   try {
-    const h = await api.health();
-    mode.dataset.ai = String(h.ai);
-    mode.textContent = h.ai ? 'Gemini agents online' : 'AI offline · built-in planner';
+    const health = await api.health();
+    byId('mode-dot').dataset.on = String(health.ai);
+    const backup = health.providers[1] ? h('span', { class: 'long' }, ` · ${health.providers[1]} backup`) : null;
+    render(mode, health.ai ? `${health.providers[0]} live` : 'Built-in planner', backup);
   } catch {
     mode.textContent = 'Offline';
   }
 }
 
+function offerResume() {
+  const last = saved();
+  const button = byId('resume');
+  if (!last || last.brief.event_date <= new Date().toISOString().slice(0, 10)) return;
+  button.hidden = false;
+  button.addEventListener('click', () => { setState(last); fill(last.brief); show(); });
+}
+
+initTheme();
 initForm();
+initUndoKey();
+drawRulebook();
+offerResume();
 byId('brief').addEventListener('submit', submit);
+byId('brief').addEventListener('keydown', (ev) => {
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') /** @type {HTMLFormElement} */ (byId('brief')).requestSubmit();
+});
 byId('sample').addEventListener('click', () => void useSample('sample'));
 byId('impossible').addEventListener('click', () => void useSample('impossible'));
 onReplan((patch) => {

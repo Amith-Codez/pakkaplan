@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field
 
-from app.llm.client import client_from_env
+from app.llm.client import client_from_env, provider_names
 from app.models import MAX_DAYS_AHEAD, EventBrief, EventType, Plan, Strict
 from app.orchestrator import Event, PlanCache, Planner
 from app.rules.catalog import today_ist
@@ -172,6 +172,7 @@ async def health() -> JSONResponse:
         {
             "status": "ok",
             "ai": client_from_env() is not None,
+            "providers": provider_names(),
             "rules": len(RULE_IDS),
             "today_ist": today_ist().isoformat(),
         }

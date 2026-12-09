@@ -17,7 +17,8 @@ HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
         "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
-        "frame-ancestors 'none'; form-action 'self'"
+        "frame-ancestors 'none'; form-action 'self'; "
+        "require-trusted-types-for 'script'; trusted-types 'none'"
     ),
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
     "X-Content-Type-Options": "nosniff",
@@ -79,8 +80,17 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         return response
 
 
+TRUSTED_IP_HEADER = "x-vercel-forwarded-for"
+
+
 def _client(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """The caller's IP for rate limiting.
+
+    ``X-Forwarded-For`` is ignored: anyone can send it, so trusting it would let one caller
+    dodge the limit by inventing a new address per request. Vercel sets its own header
+    at the edge and overwrites any copy the client sends; elsewhere the socket peer is used.
+    """
+    trusted = request.headers.get(TRUSTED_IP_HEADER, "").split(",")[0].strip()
+    if trusted:
+        return trusted
     return request.client.host if request.client else "unknown"

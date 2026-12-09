@@ -84,7 +84,7 @@ class Workhorse:
                 )
             except AIUnavailableError:
                 pass
-        usage.fallbacks.append(f"{self.name}:{package.value}")
+        usage.fell_back(f"{self.name}:{package.value}", "workhorse")
         return template_package(brief, tasks, package)
 
     @staticmethod
@@ -115,5 +115,5 @@ class Workhorse:
                 )
             )
         result = await llm.generate(load_prompt("workhorse"), "\n".join(parts), SCHEMAS[package])
-        usage.add(result.tokens)
+        usage.add(result.tokens, result.provider, "workhorse")
         return _to_plan(tasks, package, result.data)

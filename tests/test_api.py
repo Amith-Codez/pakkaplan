@@ -130,6 +130,7 @@ def test_health_and_samples(client: TestClient) -> None:
     assert health == {
         "status": "ok",
         "ai": False,
+        "providers": [],
         "rules": 12,
         "today_ist": today_ist().isoformat(),
     }
@@ -142,3 +143,11 @@ def test_health_and_samples(client: TestClient) -> None:
 def test_api_docs_are_not_exposed(client: TestClient) -> None:
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+
+
+def test_spoofed_forwarded_for_cannot_dodge_the_rate_limit(client: TestClient) -> None:
+    codes = {
+        client.post("/api/check", json={}, headers={"x-forwarded-for": f"10.0.0.{n}"}).status_code
+        for n in range(130)
+    }
+    assert 429 in codes

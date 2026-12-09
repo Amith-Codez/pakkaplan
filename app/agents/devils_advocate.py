@@ -55,9 +55,9 @@ class DevilsAdvocate:
         try:
             result = await llm.generate(load_prompt("devils_advocate"), user, ReviewDraft)
         except AIUnavailableError:
-            usage.fallbacks.append("Devil's Advocate:ai_review")
+            usage.fell_back("Devil's Advocate:ai_review", "devils_advocate")
             return []
-        usage.add(result.tokens)
+        usage.add(result.tokens, result.provider, "devils_advocate")
         packages = {p.value for p in Package}
         return [
             Issue(

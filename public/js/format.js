@@ -78,3 +78,41 @@ export function addDays(iso, days) {
 
 /** @param {number} n @param {string} one @param {string} [many] */
 export const plural = (n, one, many = `${one}s`) => `${grouped(n)} ${n === 1 ? one : many}`;
+
+const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const WEEKDAY = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** @param {string} iso @returns {string} e.g. February 2027 */
+export const monthOf = (iso) => MONTH.format(utc(iso));
+
+/** @param {string} iso @returns {string} e.g. Mon, 22 Feb 2027 */
+export const longDay = (iso) => WEEKDAY.format(utc(iso));
+
+/** @param {string} iso @returns {{day: string, mon: string}} parts for a date tile */
+export function tile(iso) {
+  const d = utc(iso);
+  return { day: String(d.getUTCDate()), mon: SHORT.format(d).split(' ')[1] ?? '' };
+}
+
+/**
+ * Relative wording for a date.
+ * @param {string} today @param {string} iso
+ * @returns {string} e.g. "today", "tomorrow", "in 15 days", "3 days ago"
+ */
+export function relative(today, iso) {
+  const n = daysBetween(today, iso);
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  return n > 0 ? `in ${n} days` : `${-n} days ago`;
+}
+
+/** @param {string} hhmm @returns {number} minutes since midnight */
+export const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** @param {number} mins @returns {string} e.g. "1 h 30 min", "45 min" */
+export function duration(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}

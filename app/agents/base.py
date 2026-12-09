@@ -42,14 +42,54 @@ def keep_valid[M: BaseModel](model: type[M], rows: list[dict[str, object]]) -> l
 
 
 @dataclass
+class AgentStat:
+    """What one agent spent, and who answered it."""
+
+    calls: int = 0
+    tokens: int = 0
+    seconds: float = 0.0
+    providers: list[str] = field(default_factory=list)
+    fallbacks: int = 0
+
+    def dump(self) -> dict[str, object]:
+        """JSON-ready view for the UI."""
+        provider = " + ".join(self.providers) or ("Built-in" if self.fallbacks else "Code")
+        if self.providers and self.fallbacks:
+            provider += " + Built-in"
+        return {
+            "calls": self.calls,
+            "tokens": self.tokens,
+            "seconds": round(self.seconds, 1),
+            "provider": provider,
+            "fallbacks": self.fallbacks,
+        }
+
+
+@dataclass
 class Usage:
-    """Running total of AI calls and tokens for one planning run."""
+    """Running total of AI calls and tokens for one planning run, overall and per agent."""
 
     ai_calls: int = 0
     tokens: int = 0
     fallbacks: list[str] = field(default_factory=list)
+    agents: dict[str, AgentStat] = field(default_factory=dict)
 
-    def add(self, tokens: int) -> None:
+    def stat(self, agent: str) -> AgentStat:
+        """The running stat for one agent."""
+        return self.agents.setdefault(agent, AgentStat())
+
+    def add(self, tokens: int, provider: str = "AI", agent: str = "") -> None:
         """Record one successful AI call."""
         self.ai_calls += 1
         self.tokens += tokens
+        if agent:
+            stat = self.stat(agent)
+            stat.calls += 1
+            stat.tokens += tokens
+            if provider not in stat.providers:
+                stat.providers.append(provider)
+
+    def fell_back(self, label: str, agent: str) -> None:
+        """Record that the built-in planner stood in for the AI."""
+        self.fallbacks.append(label)
+        self.stat(agent).fallbacks += 1

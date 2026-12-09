@@ -1,7 +1,7 @@
 // @ts-check
 /** The one-sentence brief form: defaults, live hints, validation and samples. */
 import { byId } from './dom.js';
-import { addDays, day, daysBetween, grouped, inr, parseRupees, todayIST, words } from './format.js';
+import { addDays, daysBetween, grouped, inr, parseRupees, todayIST, words } from './format.js';
 
 const MAX_BUDGET = 100000000;
 const MIN_BUDGET = 1000;
@@ -22,7 +22,8 @@ export function initForm() {
   const today = todayIST();
   el.date().min = addDays(today, 1);
   el.date().max = addDays(today, MAX_DAYS);
-  fill({ event_type: 'wedding', event_date: addDays(today, 60), guests: 150, budget_inr: 800000 });
+  fill({ event_type: 'wedding', event_date: addDays(today, 75), guests: 250, budget_inr: 1200000 });
+  for (const f of document.querySelectorAll('.f')) f.addEventListener('click', () => /** @type {HTMLElement | null} */ (f.querySelector('input, select'))?.focus());
   for (const input of [el.date(), el.guests(), el.budget()]) input.addEventListener('input', updateHints);
   el.budget().addEventListener('blur', () => {
     const n = parseRupees(el.budget().value);
@@ -48,18 +49,21 @@ function hint(id, text, tone = '') {
 
 function updateHints() {
   const days = el.date().value ? daysBetween(todayIST(), el.date().value) : NaN;
-  hint('date-hint', Number.isFinite(days) ? `${day(el.date().value)} · ${days} days from today` : '');
+  hint('date-hint', Number.isFinite(days) ? (days > 0 ? `${days} days to plan` : 'Pick a future date') : '');
   const guests = Number(el.guests().value);
-  hint('guest-hint', guests > 0 ? `${grouped(guests)} guests` : '');
-  budgetHint(parseRupees(el.budget().value), guests);
+  hint('guest-hint', guests > 0 ? (guests === 1 ? '1 person' : `${grouped(guests)} people`) : '');
+  const budget = parseRupees(el.budget().value);
+  hint('budget-hint', budget ? words(budget) : '');
+  feasibility(budget, guests, days);
 }
 
-/** @param {number | null} budget @param {number} guests */
-function budgetHint(budget, guests) {
-  if (!budget) return hint('budget-hint', '');
-  if (!(guests > 0)) return hint('budget-hint', words(budget));
+/** @param {number | null} budget @param {number} guests @param {number} days */
+function feasibility(budget, guests, days) {
+  if (!budget || !(guests > 0)) return hint('feasibility', 'Fill in all four to see your per-guest budget.');
   const each = Math.floor(budget / guests);
-  hint('budget-hint', `${words(budget)} · ${inr(each)} per guest`, each < 300 ? 'warn' : '');
+  const when = Number.isFinite(days) && days > 0 ? ` · ${days} days to plan` : '';
+  if (each < 300) return hint('feasibility', `⚠ ${inr(each)} per guest is very tight. The agents will check it and offer options.`, 'warn');
+  hint('feasibility', `✓ ${inr(each)} per guest${when}`, 'ok');
 }
 
 /**

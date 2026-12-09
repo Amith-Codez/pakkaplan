@@ -164,3 +164,38 @@ def test_data_blocks_cannot_close_their_own_tags() -> None:
 def test_invalid_rows_are_dropped_not_trusted(plan: Plan) -> None:
     rows = [plan.tasks[0].model_dump(mode="json"), {"id": "bad id", "title": "x"}]
     assert keep_valid(Task, rows) == [plan.tasks[0]]
+
+
+def test_send_back_shows_exactly_what_changed(brief: EventBrief, plan: Plan) -> None:
+    good = drafts(plan)["BudgetPackageDraft"]
+    llm = script(plan, BudgetPackageDraft=[over_by(plan, 5_000), good])
+    events = run(llm, brief)
+    revised = next(e for e in events if e["type"] == "revised")
+    assert revised["round"] == 2
+    (change,) = revised["changes"]
+    assert change["package"] == "budget" and change["by"] == "workhorse"
+    assert len(change["removed"]) == len(change["added"]) == 1
+    assert change["removed"][0] != change["added"][0]
+    assert final(events)["changes"] == revised["changes"]
+
+
+def test_code_repair_changes_are_recorded(brief: EventBrief, plan: Plan) -> None:
+    llm = script(plan, BudgetPackageDraft=[over_by(plan, 7_000)])
+    end = final(run(llm, brief))
+    assert any(c["by"] == "code" and c["package"] == "budget" for c in end["changes"])
+
+
+def test_each_agent_reports_calls_tokens_time_and_provider(brief: EventBrief, plan: Plan) -> None:
+    end = final(run(script(plan), brief))
+    agents = end["agents"]
+    assert agents["mastermind"]["calls"] == 1
+    assert agents["workhorse"]["calls"] == 3
+    assert agents["devils_advocate"]["calls"] == 1
+    assert {a["provider"] for a in agents.values()} == {"AI"}
+    assert all(a["seconds"] >= 0 for a in agents.values())
+
+
+def test_agent_stat_names_the_built_in_stand_in(brief: EventBrief) -> None:
+    end = final(run(FakeLLM({}), brief))
+    assert end["agents"]["mastermind"]["provider"] == "Built-in"
+    assert end["agents"]["mastermind"]["fallbacks"] == 1

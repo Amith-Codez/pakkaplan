@@ -9,6 +9,6 @@ export default defineConfig({
     command: '.venv/bin/uvicorn app.main:app --port 8777',
     url: 'http://127.0.0.1:8777/api/health',
     reuseExistingServer: false,
-    env: { GEMINI_API_KEY: '' },
+    env: { GEMINI_API_KEY: '', GROQ_API_KEY: '' },
   },
 });
