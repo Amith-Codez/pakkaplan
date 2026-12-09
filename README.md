@@ -7,7 +7,7 @@ You enter four things: **event type, date, budget, guests**. Three AI agents bui
 
 Then PakkaPlan goes further: **edit any amount and the 12 checks re-run instantly with no AI call**, stress-test the plan ("20% more guests turn up"), and when a brief simply can't work (₹50,000 for 500 guests) it **refuses to fake a plan** and offers honest counter-offers you can apply in one tap.
 
-**Live app:** _added after deploy_ · **Stack:** Python 3.12, FastAPI, Pydantic v2, Gemini (google-genai) with Groq as automatic backup, vanilla JS modules, Vercel
+**Live app:** https://pakkaplan.vercel.app · **Stack:** Python 3.12, FastAPI, Pydantic v2, Gemini (google-genai) with Groq as automatic backup, vanilla JS modules, Vercel
 
 | The agents at work (a real Gemini run) | The proof |
 |---|---|
