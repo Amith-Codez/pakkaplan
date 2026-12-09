@@ -1,0 +1,84 @@
+"""HTTP hardening: security headers, a request-size cap and a per-IP rate limit."""
+
+from __future__ import annotations
+
+import time
+from collections import defaultdict, deque
+from collections.abc import Awaitable, Callable
+
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+MAX_BODY_BYTES = 32 * 1024
+WINDOW_S = 60.0
+LIMITS = {"/api/plan": 12, "/api/check": 120}
+HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
+        "frame-ancestors 'none'; form-action 'self'"
+    ),
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+Next = Callable[[Request], Awaitable[Response]]
+
+
+def error(status: int, code: str, message: str) -> JSONResponse:
+    """The one error shape every endpoint returns."""
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+class RateLimiter:
+    """Sliding-window limit per client IP and path (in memory, so per server instance)."""
+
+    def __init__(self, limits: dict[str, int], window_s: float = WINDOW_S) -> None:
+        self._limits = limits
+        self._window = window_s
+        self._hits: defaultdict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, client: str, path: str, now: float | None = None) -> bool:
+        """Record a hit and say whether it is within the limit."""
+        limit = self._limits.get(path)
+        if limit is None:
+            return True
+        moment = time.monotonic() if now is None else now
+        hits = self._hits[f"{client}|{path}"]
+        while hits and moment - hits[0] > self._window:
+            hits.popleft()
+        if len(hits) >= limit:
+            return False
+        hits.append(moment)
+        return True
+
+
+class SecurityMiddleware(BaseHTTPMiddleware):
+    """Reject oversized or too-frequent requests and add security headers to every response."""
+
+    def __init__(self, app: object, limiter: RateLimiter | None = None) -> None:
+        super().__init__(app)  # type: ignore[arg-type]
+        self.limiter = limiter or RateLimiter(LIMITS)
+
+    async def dispatch(self, request: Request, call_next: Next) -> Response:
+        """Apply the checks, then the headers."""
+        size = request.headers.get("content-length", "0")
+        if not size.isdigit() or int(size) > MAX_BODY_BYTES:
+            response: Response = error(413, "payload_too_large", "Request body is larger than 32 KB.")
+        elif not self.limiter.allow(_client(request), request.url.path):
+            response = error(429, "rate_limited", "Too many requests. Wait a minute and try again.")
+        else:
+            response = await call_next(request)
+        response.headers.update(HEADERS)
+        return response
+
+
+def _client(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
