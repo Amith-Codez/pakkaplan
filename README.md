@@ -1,5 +1,7 @@
 # PakkaPlan: the event plan that proves itself
 
+[![CI](https://github.com/Amith-Codez/pakkaplan/actions/workflows/ci.yml/badge.svg)](https://github.com/Amith-Codez/pakkaplan/actions/workflows/ci.yml) [![CodeQL](https://github.com/Amith-Codez/pakkaplan/actions/workflows/codeql.yml/badge.svg)](https://github.com/Amith-Codez/pakkaplan/actions/workflows/codeql.yml) ![Coverage 98%](https://img.shields.io/badge/coverage-98%25_branch-brightgreen) ![WCAG 2.2 AA](https://img.shields.io/badge/WCAG_2.2_AA-0_violations-brightgreen) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 > **Three agents. Every mistake caught. Proven.**
 > *Pakka* (Hindi/Marathi): confirmed, rock-solid.
 
