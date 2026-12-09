@@ -13,12 +13,13 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field
 
 from app.llm.client import client_from_env
-from app.models import EventBrief, EventType, Plan, Strict
+from app.models import MAX_DAYS_AHEAD, EventBrief, EventType, Plan, Strict
 from app.orchestrator import Event, PlanCache, Planner
 from app.rules.catalog import today_ist
 from app.rules.checks import RULE_IDS, run_checks
 from app.rules.repair import repair_plan
 from app.rules.whatif import Stress, apply_stress, counter_offer
+from app.security.middleware import error
 
 RUN_TIMEOUT_S = 90.0
 HEARTBEAT_S = 8.0
@@ -93,9 +94,22 @@ async def _stream(brief: EventBrief) -> AsyncIterator[bytes]:
         cache.put(key, events)
 
 
-@router.post("/plan")
-async def plan(brief: EventBrief) -> StreamingResponse:
+def date_problem(brief: EventBrief) -> str | None:
+    """The event must be after today in India and at most two years away."""
+    today = today_ist()
+    if brief.event_date <= today:
+        return "event_date: Pick a date after today."
+    if brief.event_date > today + timedelta(days=MAX_DAYS_AHEAD):
+        return "event_date: Pick a date within the next two years."
+    return None
+
+
+@router.post("/plan", response_model=None)
+async def plan(brief: EventBrief) -> StreamingResponse | JSONResponse:
     """Stream a full three-agent planning run as NDJSON."""
+    problem = date_problem(brief)
+    if problem:
+        return error(422, "invalid_input", problem)
     headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
     return StreamingResponse(_stream(brief), media_type="application/x-ndjson", headers=headers)
 

@@ -41,7 +41,9 @@ def rebalance_budget(brief: EventBrief, plan: Plan) -> tuple[BudgetLine, ...]:
     others = [c for c in current if c.casefold() not in {CATERING.casefold(), CONTINGENCY.casefold()}]
     weights = {c: float(current[c].amount_inr or prof.split.get(c, 0.1) * brief.budget_inr) for c in others}
     shares = split_exact(brief.budget_inr - reserve - food, weights) if others else {}
-    amounts = {**shares, food_key: food, CONTINGENCY: reserve}
+    computed = {**shares, food_key: food, CONTINGENCY: reserve}
+    order = [c for c in current if c in computed] + [c for c in computed if c not in current]
+    amounts = {c: computed[c] for c in order}
     if not others:
         amounts[food_key] = brief.budget_inr - reserve
     known = {t.id for t in plan.tasks}
