@@ -96,7 +96,7 @@ flowchart LR
 - 5 AI calls for a clean plan; Workhorse's 3 packages run **concurrently**; send-backs redo **only the failing package**; the AI review runs once (round 1).
 - Every follow-up action (edit, Rebalance, 5 stress tests) is **pure code: 0 AI calls, milliseconds**.
 - Identical briefs on the same day are served from an in-memory LRU cache (per instance).
-- 25 s timeout per AI call and 90 s per run, with a heartbeat to keep the stream alive; the built-in planner takes over if Gemini fails.
+- 15 s timeout per AI call and 55 s per run (inside Vercel's 60 s limit), with a heartbeat to keep the stream alive; the built-in planner takes over if Gemini fails.
 - The frontend has no framework and no build step: about 1,100 lines of ES modules and CSS, with no web fonts.
 
 ### Testing

@@ -21,7 +21,7 @@ from app.rules.repair import repair_plan
 from app.rules.whatif import Stress, apply_stress, counter_offer
 from app.security.middleware import error
 
-RUN_TIMEOUT_S = 90.0
+RUN_TIMEOUT_S = 55.0
 HEARTBEAT_S = 8.0
 router = APIRouter(prefix="/api")
 cache = PlanCache()

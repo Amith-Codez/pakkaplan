@@ -10,6 +10,15 @@ import { fromPlanEvent, getState, patchState, setState } from './state.js';
 /** @type {AbortController | null} */
 let running = null;
 
+/** Minimum pause after each event so the agent room reads like a conversation, even from cache. */
+const PACE_MS = { agent: 250, tasks: 450, task_done: 90, review: 650, send_back: 550, repair: 500 };
+const calm = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** @param {api.StreamEvent} e */
+const pause = (e) => new Promise((resolve) => {
+  window.setTimeout(resolve, calm() ? 0 : /** @type {Record<string, number>} */ (PACE_MS)[e.type] ?? 0);
+});
+
 /** @param {boolean} busy */
 function setBusy(busy) {
   const go = /** @type {HTMLButtonElement} */ (byId('go'));
@@ -35,7 +44,11 @@ async function plan(brief) {
   byId('room').scrollIntoView({ behavior: 'smooth', block: 'start' });
   announce('Planning started. Mastermind is breaking down the work.');
   try {
-    await api.streamPlan(brief, (e) => handle(brief, e), running.signal);
+    let chain = Promise.resolve();
+    await api.streamPlan(brief, (e) => {
+      chain = chain.then(() => { handle(brief, e); return pause(e); });
+    }, running.signal);
+    await chain;
     await finish();
   } catch (err) {
     if (!(err instanceof DOMException && err.name === 'AbortError')) {

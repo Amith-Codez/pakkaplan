@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-CALL_TIMEOUT_S = 25.0
+CALL_TIMEOUT_S = 15.0
 
 
 class AIUnavailableError(RuntimeError):
