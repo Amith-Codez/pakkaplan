@@ -83,7 +83,7 @@ flowchart LR
 
 ## Judging criteria
 
-### Code quality
+### Code quality (details in [CODE_QUALITY.md](CODE_QUALITY.md))
 - Typed end to end: **Pydantic v2 strict models** (`extra="forbid"`, frozen), **mypy --strict**, and **JSDoc + `tsc --checkJs` strict** on every frontend module.
 - Small units: agents, rules, repair, what-if, LLM boundary and HTTP are separate modules. The planner loop is four short steps (`_assign_and_work → _review_round → _repair → _result`).
 - Enforced budgets: ESLint fails the build on any file over 200 lines, any function over 30 lines or complexity over 8. Ruff runs with mccabe ≤8 plus bugbear, bandit and pylint rules.
@@ -96,14 +96,14 @@ flowchart LR
 - Headers: strict CSP (`script-src 'self'`, no inline script or style), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, Permissions-Policy, COOP. API docs are disabled in production.
 - Frontend never uses `innerHTML` (lint-enforced); all text goes in as text nodes. The DOM helper also refuses `style`, `srcdoc` and string `on*` attributes, and the CSP adds `require-trusted-types-for 'script'`, so the browser itself blocks HTML-injection sinks.
 
-### Efficiency
+### Efficiency (details in [EFFICIENCY.md](EFFICIENCY.md))
 - 5 AI calls for a clean plan; Workhorse's 3 packages run **concurrently**; send-backs redo **only the failing package**; the AI review runs once (round 1).
 - Every follow-up action (edit, Rebalance, 5 stress tests) is **pure code: 0 AI calls, milliseconds**.
 - Identical briefs on the same day are served from an in-memory LRU cache (per instance).
 - 15 s timeout per AI call and 55 s per run (inside Vercel's 60 s limit), with a heartbeat to keep the stream alive; the chain is **Gemini → Groq → built-in planner**. A provider that fails twice in a row rests for 30 s (circuit breaker), so an outage costs one slow call, not one per agent step. Each agent reports which provider answered.
 - The frontend has no framework and no build step: small ES modules and CSS. Fonts are self-hosted, subset woff2 files (about 240 KB, 2 preloaded); there are no third-party requests.
 
-### Testing
+### Testing (details in [TESTING.md](TESTING.md))
 - **Mistake-injection matrix** (`tests/test_injection_matrix.py`): each rule has a test that plants exactly that mistake into a valid plan and asserts **only** that rule fires, plus a test that code repair fixes it.
 - **Property-based tests** (Hypothesis): for *any* brief, money splits never lose a rupee, template plans pass all 12 rules whenever the brief is feasible, counter-offers exist exactly when it isn't, and Rebalance always restores the money rules.
 - **Agent-loop tests** with a scripted fake LLM: send-back routing, feedback content, before/after diffs, per-agent stats, repair after 2 rounds, AI outage fallback, AI review capping.
@@ -155,3 +155,6 @@ PROMPTS.md       the prompts used to build this project in Google Antigravity
 - The rate limit and cache are in memory, so they apply **per server instance**; a shared store (e.g. Redis) would make them global.
 - The AI review can only *add* problems, and it runs once per plan to keep cost predictable.
 - Tick-offs are saved only in your browser (`localStorage`). PakkaPlan stores nothing on the server.
+
+## License
+MIT, see [LICENSE](LICENSE).
