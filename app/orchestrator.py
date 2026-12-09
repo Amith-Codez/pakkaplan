@@ -6,6 +6,7 @@ import asyncio
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -72,6 +73,30 @@ def _audit(rounds: list[tuple[Issue, ...]], repaired: bool) -> list[Event]:
     return trail
 
 
+@dataclass
+class _Run:
+    """Mutable state of one planning session."""
+
+    brief: EventBrief
+    today: date
+    usage: Usage = field(default_factory=Usage)
+    started: float = field(default_factory=time.monotonic)
+    tasks: tuple[Task, ...] = ()
+    plan: Plan | None = None
+    rounds: list[tuple[Issue, ...]] = field(default_factory=list)
+    passed: tuple[str, ...] = RULE_IDS
+    repaired: bool = False
+    infeasible: bool = False
+    done: bool = False
+
+    @property
+    def current(self) -> Plan:
+        """The plan so far (always set once Workhorse has run)."""
+        if self.plan is None:  # pragma: no cover - programming error, never reached in a run
+            raise RuntimeError("Workhorse has not run yet")
+        return self.plan
+
+
 class Planner:
     """Runs one planning session and yields events the UI can show live."""
 
@@ -82,84 +107,103 @@ class Planner:
 
     async def run(self, brief: EventBrief, today: date) -> AsyncIterator[Event]:
         """Plan the event, streaming every agent step."""
-        started, usage = time.monotonic(), Usage()
-        yield {"type": "agent", "agent": "mastermind", "status": "working"}
-        tasks = await self.mastermind.plan(brief, today, usage)
-        yield {"type": "tasks", "tasks": [t.model_dump(mode="json") for t in tasks]}
-        yield {"type": "agent", "agent": "workhorse", "status": "working", "round": 1}
-        plan = Plan(tasks=tasks)
-        for pkg, part in await _work(
-            self.workhorse, brief, tasks, list(Package), today=today, usage=usage
-        ):
-            plan = merge(plan, part, pkg)
-        for task in tasks:
-            yield {"type": "task_done", "task_id": task.id, "package": task.package.value}
-        rounds: list[tuple[Issue, ...]] = []
-        repaired, infeasible, passed = False, False, RULE_IDS
+        state = _Run(brief=brief, today=today)
+        async for event in self._assign_and_work(state):
+            yield event
         for n in range(1, MAX_SEND_BACKS + 2):
-            yield {"type": "agent", "agent": "devils_advocate", "status": "working", "round": n}
-            verdict, passed = await self.devils_advocate.review(
-                brief, plan, today, usage, ask_ai=n == 1
-            )
-            rounds.append(verdict.issues)
-            yield {
-                "type": "review",
-                "round": n,
-                "approved": verdict.approved,
-                "issues": _issues_json(verdict.issues),
-                "passed": list(passed),
-            }
-            if verdict.approved:
+            async for event in self._review_round(state, n):
+                yield event
+            if state.done:
                 break
-            if any(i.rule_id == "FEASIBILITY" for i in verdict.issues):
-                infeasible = True
-                break
-            if n > MAX_SEND_BACKS:
-                plan, repaired = repair_plan(brief, plan, today), True
-                passed = tuple(
-                    r
-                    for r in RULE_IDS
-                    if r not in {i.rule_id for i in run_checks(brief, plan, today)}
-                )
-                yield {"type": "repair", "passed": list(passed)}
-                break
-            packages = sorted({i.package for i in verdict.issues})
-            yield {
-                "type": "send_back",
-                "round": n,
-                "packages": [p.value for p in packages],
-                "issues": _issues_json(verdict.issues),
-            }
-            yield {"type": "agent", "agent": "workhorse", "status": "working", "round": n + 1}
-            for pkg, part in await _work(
-                self.workhorse,
-                brief,
-                tasks,
-                packages,
-                today=today,
-                usage=usage,
-                feedback=verdict.issues,
-                previous=plan,
-            ):
-                plan = merge(plan, part, pkg)
-        meter = Meter(
-            ai_calls=usage.ai_calls,
-            tokens=usage.tokens,
-            seconds=round(time.monotonic() - started, 1),
-            source="ai" if usage.ai_calls else "template",
+        yield _result(state)
+
+    async def _assign_and_work(self, s: _Run) -> AsyncIterator[Event]:
+        """Mastermind assigns tasks; Workhorse completes all three packages in parallel."""
+        yield {"type": "agent", "agent": "mastermind", "status": "working"}
+        s.tasks = await self.mastermind.plan(s.brief, s.today, s.usage)
+        yield {"type": "tasks", "tasks": [t.model_dump(mode="json") for t in s.tasks]}
+        yield {"type": "agent", "agent": "workhorse", "status": "working", "round": 1}
+        await self._redo(s, list(Package), ())
+        for task in s.tasks:
+            yield {"type": "task_done", "task_id": task.id, "package": task.package.value}
+
+    async def _redo(self, s: _Run, packages: list[Package], feedback: tuple[Issue, ...]) -> None:
+        """Have Workhorse (re)do some packages and merge them into the plan."""
+        plan = s.plan or Plan(tasks=s.tasks)
+        done = await _work(
+            self.workhorse,
+            s.brief,
+            s.tasks,
+            packages,
+            today=s.today,
+            usage=s.usage,
+            feedback=feedback,
+            previous=s.plan,
         )
-        offer = counter_offer(brief) if infeasible else None
+        for pkg, part in done:
+            plan = merge(plan, part, pkg)
+        s.plan = plan
+
+    async def _review_round(self, s: _Run, n: int) -> AsyncIterator[Event]:
+        """Devil's Advocate reviews; approve, stop, repair, or send work back."""
+        yield {"type": "agent", "agent": "devils_advocate", "status": "working", "round": n}
+        verdict, s.passed = await self.devils_advocate.review(
+            s.brief, s.current, s.today, s.usage, ask_ai=n == 1
+        )
+        s.rounds.append(verdict.issues)
+        issues = _issues_json(verdict.issues)
         yield {
-            "type": "plan",
-            "plan": plan.model_dump(mode="json"),
-            "meter": meter.model_dump(),
-            "rounds": len(rounds),
-            "passed": list(passed),
-            "audit": _audit(rounds, repaired),
-            "feasible": not infeasible,
-            "counter_offer": offer.model_dump() if offer else None,
-            "fallbacks": usage.fallbacks,
+            "type": "review",
+            "round": n,
+            "approved": verdict.approved,
+            "issues": issues,
+            "passed": list(s.passed),
         }
+        s.infeasible = any(i.rule_id == "FEASIBILITY" for i in verdict.issues)
+        s.done = verdict.approved or s.infeasible or n > MAX_SEND_BACKS
+        if s.done:
+            if not verdict.approved and not s.infeasible:
+                yield _repair(s)
+            return
+        packages = sorted({i.package for i in verdict.issues})
+        yield {
+            "type": "send_back",
+            "round": n,
+            "packages": [p.value for p in packages],
+            "issues": issues,
+        }
+        yield {"type": "agent", "agent": "workhorse", "status": "working", "round": n + 1}
+        await self._redo(s, packages, verdict.issues)
+
+
+def _repair(s: _Run) -> Event:
+    """Last resort after two send-backs: fix in code and re-check."""
+    s.plan, s.repaired = repair_plan(s.brief, s.current, s.today), True
+    failed = {i.rule_id for i in run_checks(s.brief, s.current, s.today)}
+    s.passed = tuple(r for r in RULE_IDS if r not in failed)
+    return {"type": "repair", "passed": list(s.passed)}
+
+
+def _result(s: _Run) -> Event:
+    """The final event: plan, cost meter, audit trail and any counter-offer."""
+    meter = Meter(
+        ai_calls=s.usage.ai_calls,
+        tokens=s.usage.tokens,
+        seconds=round(time.monotonic() - s.started, 1),
+        source="ai" if s.usage.ai_calls else "template",
+    )
+    offer = counter_offer(s.brief) if s.infeasible else None
+    return {
+        "type": "plan",
+        "plan": s.current.model_dump(mode="json"),
+        "meter": meter.model_dump(),
+        "rounds": len(s.rounds),
+        "passed": list(s.passed),
+        "audit": _audit(s.rounds, s.repaired),
+        "feasible": not s.infeasible,
+        "counter_offer": offer.model_dump() if offer else None,
+        "fallbacks": s.usage.fallbacks,
+    }
 
 
 class PlanCache:
